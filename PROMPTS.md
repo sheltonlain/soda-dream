@@ -28,6 +28,20 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-11-30 — Researched Stripe test payments for Django; made checkout completion webhook-ready
+
+### Prompts
+1. `/research` Research using Stripe as a demo payment method inside a web app. Is it a good platform? Can it run actual card info, or just demos? Is there another best practice for Django applications to simulate card payments?
+2. Can you explain more about closing the gap with payment_intent?
+3. Would this complicate the project or change existing logic we have decided on?
+4. yes, add those two to the PRD. We will keep this topic as a stretch goal. Please also append our research document to include this more in-depth explanation about this topic.
+5. Update PROMPTS.md
+
+### Summary
+- **Outcome:** A background agent researched Stripe test mode, test cards, live-mode requirements, Payment Element vs. Checkout, webhooks and the Stripe CLI, PCI DSS, dj-stripe, and PayPal/Braintree/Square sandboxes against primary sources. It wrote `research/stripe-demo-payments.md` with 26 cited sources in a new `research/` folder. Conclusion: keep the PRD's Stripe test-mode Payment Element design, never put card fields in a Django form, and skip dj-stripe. Claude then explained the "closed tab" gap and how a `payment_intent.succeeded` webhook closes it, and assessed the impact on decided logic: mostly additive, but limited by the local-only setup. The PRD now has two groundwork changes: every checkout choice is saved on the cart order (a new chosen-gift-card field on Order), and completion locks the order row with `select_for_update()` instead of relying on a processor-ID check. The webhook is marked as a stretch goal in Out of Scope and Further Notes. Research section 9 holds the in-depth explanation, code sketches, edge cases, tests, and the local-only caveat. No application code was written, and nothing was committed.
+- **Deviations:** The user asked two follow-up questions before deciding, then chose to keep webhooks as a stretch goal rather than build them now. They accepted Claude's suggestion to add only the two groundwork changes to the PRD.
+- **Sideways:** Claude's first explanation suggested a unique constraint on `Payment.processor_id`. While checking the PRD for the next answer, Claude noticed that refund rows are negative Payments that reuse the Stripe ID, so a plain unique constraint would break cancellations. Claude switched to locking the order row. The research file had recommended the processor-ID unique check, and Claude edited those lines to point to section 9. The research agent couldn't verify several items, which are listed in the file: an explicit "test mode is free" statement, the current Python webhook verification function (Claude's code sketch still uses `construct_event`), the dj-stripe install page (it didn't load), the PCI v4.x SAQ A text, and PayPal/Square Python SDKs. Claude added the chosen-gift-card field to Order without confirming where the PRD had meant to store that choice. Claude also edited the Further Notes write-up line without being asked. This session started after a `/clear`, so prompts from before it aren't recorded here.
+
 ## 2026-11-30 — Grilled workflows, UI, and architecture; prototyped five screens; rewrote the PRD
 
 ### Prompts
