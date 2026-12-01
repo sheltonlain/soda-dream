@@ -1,0 +1,599 @@
+<!doctype html>
+<!--
+  THROWAWAY PROTOTYPE — not production code.
+  Question: Which layout should employees use to ring up walk-in (in-store) orders?
+    A  = the customer menu (D1) in "staff mode": browse cards → separate cart/checkout page
+    B  = dedicated POS screen: big text buttons on the left, live ticket + payment on the right
+    B2 = B + item search, Popular tab, Build Your Own, tap-to-edit lines, name for order,
+         per-line notes, big completion screen, confirm before clearing
+    C  = plain Django-style form: formset rows of dropdowns, validated on submit
+  Build Your Own (all variants): a normal MenuItem in its own category; a "Bases" add-in category with
+  min_choices=1 / max_choices=1. Bases don't count toward a reward's 3 free add-ins.
+  DECISION (2026-11-30): B2. POS layout with item search, Popular tab (MenuItem.is_popular), Build Your Own
+    (own category; Bases add-in category with min/max_choices = 1; BYO eligible for the 24oz reward; bases don't
+    count toward free add-ins), tap-to-edit ticket lines, OrderItem.note, Order.customer_name, big
+    "change due" completion screen, confirm before clearing.
+    Why: fastest flow at the counter — the ticket is always visible and most orders take one tap.
+  Try phones 806-555-1234 (Ana, 240 pts), 806-555-7777 (Ben, 90 pts); gift cards GC-4821 ($15), GC-1000 ($3.25).
+-->
+<html lang="en" data-theme="cupcake">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soda Dream — In-store order prototype</title>
+<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.10"></script>
+</head>
+<body class="bg-base-200 min-h-screen pb-56">
+
+<div class="navbar bg-base-100 shadow-sm sticky top-0 z-20">
+  <div class="flex-1"><span class="text-xl font-bold text-primary px-2">🥤 Soda Dream <span class="badge badge-accent badge-sm align-middle">Staff</span></span></div>
+  <div class="flex-none gap-1">
+    <a class="btn btn-ghost btn-sm">Live board</a>
+    <a class="btn btn-ghost btn-sm btn-active">New in-store order</a>
+    <a class="btn btn-ghost btn-sm">Sold out</a>
+    <span class="text-sm opacity-70 px-2">Jordan (employee)</span>
+  </div>
+</div>
+
+<main id="app" class="max-w-7xl mx-auto px-4 py-4"></main>
+<div id="modal"></div>
+
+<div class="fixed bottom-12 left-0 right-0 z-30 pointer-events-none">
+  <div class="max-w-7xl mx-auto px-4">
+    <pre id="state" class="pointer-events-auto text-xs bg-neutral text-neutral-content rounded-lg p-3 opacity-95 overflow-x-auto max-h-32"></pre>
+  </div>
+</div>
+
+<div style="position:fixed;bottom:0;left:0;right:0;z-index:40;background:#111;color:#fff;font:13px system-ui;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px">
+  <button id="prev" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">←</button>
+  <span id="variantLabel" style="min-width:380px;text-align:center"></span>
+  <button id="next" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">→</button>
+  <span style="opacity:.6">PROTOTYPE · ← / → to switch</span>
+</div>
+
+<script>
+// ---------- Fake data ----------
+const CATS = [
+  { slug:"dirty-sodas", name:"Dirty Sodas", drink:true }, { slug:"refreshers", name:"Refreshers", drink:true },
+  { slug:"energy", name:"Energy", drink:true }, { slug:"byo", name:"Build Your Own", drink:true },
+  { slug:"cookies", name:"Cookies" }, { slug:"treats", name:"Treats" } ];
+const catOf = s => CATS.find(c => c.slug === s);
+const IT = (k, cat, name, desc, price, emoji, soldOut=false, popular=false) => ({ k, cat, name, desc, price, emoji, soldOut, popular });
+const ITEMS = [
+  IT("ddp","dirty-sodas","Dirty Dr Pepper","Dr Pepper, coconut, lime, coconut cream",3.49,"🥤",false,true),
+  IT("dcoke","dirty-sodas","Dirty Coke","Coke, coconut, lime",3.49,"🥤",false,true),
+  IT("cloud","dirty-sodas","Coconut Cloud","Sprite, coconut, coconut cream",3.29,"☁️",false,true),
+  IT("rasp","dirty-sodas","Raspberry Dream","Dr Pepper, raspberry, vanilla cream",3.79,"🍇",true),
+  IT("belle","dirty-sodas","Southern Belle","Dr Pepper, coconut, peach",3.79,"🍑",false,true),
+  IT("pine","dirty-sodas","Pineapple Punch","Sprite, pineapple, coconut",3.59,"🍍"),
+  IT("velvet","dirty-sodas","Vanilla Velvet","Coke, vanilla, vanilla cream",3.49,"🍦"),
+  IT("strawl","refreshers","Strawberry Lemonade","Lemonade, strawberry",3.29,"🍓",false,true),
+  IT("mango","refreshers","Mango Tango","Mango, passion fruit, lemonade",3.49,"🥭"),
+  IT("lagoon","refreshers","Blue Lagoon","Blue raspberry, Sprite, lime",3.49,"💙"),
+  IT("cherry","refreshers","Cherry Limeade","Sprite, cherry, lime",2.99,"🍒",false,true),
+  IT("melon","refreshers","Watermelon Splash","Watermelon, mint, soda",3.49,"🍉",true),
+  IT("pink","energy","Pink Thunder","Energy, strawberry, coconut cream",4.49,"⚡",false,true),
+  IT("trop","energy","Tropical Charge","Energy, mango, pineapple",4.49,"🌴"),
+  IT("bolt","energy","Blue Bolt","Energy, blue raspberry, lime",4.29,"🔵"),
+  IT("byo","byo","Build Your Own","Pick a size, a base, then any flavors",2.49,"🧪",false,true),
+  IT("sugar","cookies","Pink Sugar Cookie","Sugar cookie, pink frosting",2.49,"🍪",false,true),
+  IT("choc","cookies","Chocolate Chip","Classic chocolate chip",2.29,"🍪"),
+  IT("snick","cookies","Snickerdoodle","Cinnamon sugar cookie",2.29,"🍪"),
+  IT("pack","cookies","Cookie 4-Pack","Any four cookies",8.49,"📦"),
+  IT("pretz","treats","Pretzel Bites","Pretzel bites, cheese dip",3.99,"🥨",false,true),
+  IT("brown","treats","Fudge Brownie","Chocolate fudge brownie",2.99,"🍫"),
+  IT("donut","treats","Mini Donuts (6)","Cinnamon sugar mini donuts",4.49,"🍩"),
+  IT("cheese","treats","Cheesecake Cup","Strawberry cheesecake",3.99,"🍰"),
+];
+const item = k => ITEMS.find(i => i.k === k);
+const DRINK_SIZES = [{ k:"16oz", d:0 }, { k:"24oz", d:0.70 }, { k:"32oz", d:1.30 }];
+const FOOD_SIZES = [{ k:"Regular", d:0 }];
+const sizesFor = it => catOf(it.cat).drink ? DRINK_SIZES : FOOD_SIZES;
+const ADDINS = [
+  { id:"b-drp", name:"Dr Pepper", group:"Bases", price:0 }, { id:"b-coke", name:"Coke", group:"Bases", price:0 },
+  { id:"b-sprite", name:"Sprite", group:"Bases", price:0 }, { id:"b-diet", name:"Diet Dr Pepper", group:"Bases", price:0 },
+  { id:"b-lem", name:"Lemonade", group:"Bases", price:0 }, { id:"b-nrg", name:"Energy drink", group:"Bases", price:0.75 },
+  { id:"van", name:"Vanilla", group:"Syrups", price:0.50 }, { id:"coco", name:"Coconut", group:"Syrups", price:0.50 },
+  { id:"peach", name:"Peach", group:"Syrups", price:0.50 }, { id:"raspS", name:"Raspberry", group:"Syrups", price:0.50, soldOut:true },
+  { id:"ccream", name:"Coconut cream", group:"Creams", price:0.75 }, { id:"vcream", name:"Vanilla cream", group:"Creams", price:0.75 },
+  { id:"lime", name:"Fresh lime", group:"Extras", price:0.25 }, { id:"puree", name:"Strawberry purée", group:"Extras", price:0.60 },
+  { id:"ice", name:"Extra ice", group:"Extras", price:0 },
+];
+// AddInCategory.min_choices / max_choices
+const GROUP_RULES = { Bases: { min:1, max:1 } };
+const addin = id => ADDINS.find(a => a.id === id);
+// MenuItem ↔ AddInCategory (allowed categories)
+const groupsFor = it => it.cat === "byo" ? ["Bases","Syrups","Creams","Extras"] : catOf(it.cat).drink ? ["Syrups","Creams","Extras"] : [];
+const allowsAddins = it => groupsFor(it).length > 0;
+const TAX = 0.0825;
+const ACCOUNTS = { "8065551234": { name:"Ana Lopez", pts:240 }, "8065557777": { name:"Ben Carter", pts:90 }, "8065550000": { name:"Chloe Nguyen", pts:510 } };
+const GIFTCARDS = { "GC-4821": { bal:15.00 }, "GC-1000": { bal:3.25 } };
+const REWARDS = [
+  { k:"drink24", name:"Free 24oz drink", pts:150, cats:["dirty-sodas","refreshers","energy","byo"], size:"24oz", free:3 },
+  { k:"cookie", name:"Free cookie", pts:60, cats:["cookies"], size:null, free:3 },
+];
+const reward = k => REWARDS.find(r => r.k === k);
+const money = n => "$" + n.toFixed(2);
+const digits = s => (s || "").replace(/\D/g, "");
+const fmtPhone = d => d.length === 10 ? `${d.slice(0,3)}-${d.slice(3,6)}-${d.slice(6)}` : d;
+
+// order_item.validate_add_ins(): allowed categories + min/max choices
+function addinErrors(itemKey, addins) {
+  const it = item(itemKey), allowed = groupsFor(it), errs = [];
+  for (const [id, q] of Object.entries(addins)) if (q && !allowed.includes(addin(id).group)) errs.push(`${addin(id).name} isn't allowed on ${it.name}.`);
+  for (const g of allowed) {
+    const rule = GROUP_RULES[g]; if (!rule) continue;
+    const n = ADDINS.filter(a => a.group === g).reduce((s,a) => s + (addins[a.id] || 0), 0);
+    if (n < rule.min) errs.push(`Choose a ${g.replace(/s$/,"").toLowerCase()}.`);
+    if (rule.max && n > rule.max) errs.push(`Only ${rule.max} ${g.toLowerCase()} allowed.`);
+  }
+  return errs;
+}
+
+// ---------- Pricing (mirrors OrderItem / Order.calculate_totals) ----------
+function lineCalc(l) {
+  const it = item(l.item), size = sizesFor(it).find(s => s.k === l.size);
+  const base = it.price + size.d;
+  const units = [];
+  for (const [id, q] of Object.entries(l.addins)) for (let i=0;i<q;i++) units.push(addin(id));
+  const freeCount = {};
+  if (l.reward) units.filter(a => a.group !== "Bases").sort((a,b) => a.price - b.price).slice(0, reward(l.reward).free).forEach(a => freeCount[a.id] = (freeCount[a.id]||0) + 1);
+  const addinsFull = units.reduce((s,a) => s + a.price, 0);
+  const addinsFree = Object.entries(freeCount).reduce((s,[id,q]) => s + addin(id).price*q, 0);
+  const qty = l.reward ? 1 : l.qty;
+  const full = (base + addinsFull) * qty;
+  const discount = l.reward ? base + addinsFree : 0;
+  return { base, full, discount, total: full - discount, freeCount, qty };
+}
+function totals(lines) {
+  const calc = lines.map(lineCalc);
+  const subtotal = calc.reduce((s,c) => s + c.full, 0);
+  const discount = calc.reduce((s,c) => s + c.discount, 0);
+  const taxable = subtotal - discount;
+  const tax = Math.round(taxable * TAX * 100) / 100;
+  return { subtotal, discount, taxable, tax, total: Math.round((taxable + tax)*100)/100, earn: Math.floor(taxable) };
+}
+const eligible = (l, rk) => { const r = reward(rk), it = item(l.item); return r.cats.includes(it.cat) && (!r.size || l.size === r.size); };
+const ptsUsed = () => ticket.lines.reduce((s,l) => s + (l.reward ? reward(l.reward).pts : 0), 0);
+
+// ---------- Shared state ----------
+let ticket, pay, cust, orderNo = 1093, flash = "", done = null, LOG = [];
+function newTicket() {
+  ticket = { lines: [], name: "" }; pay = { gcInput:"", gc:null, gcErr:"", method:"cash", cash:"" };
+  cust = { phone:"", account:null, notFound:false };
+}
+newTicket();
+let lineId = 1;
+let modal = null; // { item, size, addins, qty, note, editId }
+let aView = "menu", aTab = "all", aPage = 1, bTab = "dirty-sodas", b2Tab = "popular", b2Q = "";
+let cRows = [{ item:"", size:"", addins:[], qty:1, reward:"" }], cPhone = "", cCreate = false, cGc = "", cMethod = "cash", cCash = "", cErrors = [];
+
+const VARIANTS = [
+  { key:"A",  name:"Customer menu in staff mode → cart page", render: renderA },
+  { key:"B",  name:"Dedicated POS: buttons + live ticket", render: () => renderB(false) },
+  { key:"B2", name:"POS + search, Popular, BYO, edit, notes, name", render: () => renderB(true) },
+  { key:"C",  name:"Plain Django form (formset)", render: renderC },
+];
+let vi = 2;
+try { const s = localStorage.getItem("sd-instore-variant2"); if (s !== null) vi = +s % VARIANTS.length; } catch (e) {}
+const isB2 = () => VARIANTS[vi].key === "B2";
+
+// ---------- Shared ticket pieces ----------
+function customerBox() {
+  if (cust.account) {
+    const a = cust.account, used = ptsUsed();
+    return `<div class="flex items-center justify-between bg-secondary/20 rounded-box p-2">
+      <div><div class="font-semibold">👤 ${a.name}</div><div class="text-xs opacity-70">${fmtPhone(cust.phone)} · ${a.pts} pts${used?` <b>(−${used} on this order)</b>`:""}</div></div>
+      <button class="btn btn-ghost btn-xs" data-unlink>Change</button></div>`;
+  }
+  return `<div>
+    <div class="flex gap-2"><input class="input input-bordered input-sm flex-1" placeholder="Rewards phone (optional)" value="${cust.phone}" data-bind="phone">
+      <button class="btn btn-sm" data-lookup>Look up</button></div>
+    ${cust.notFound ? `<div class="text-xs mt-1">No account for ${fmtPhone(digits(cust.phone))}.
+      <button class="link link-primary" data-create>Create rewards account</button> · <button class="link" data-skip>Skip</button></div>` : `<div class="text-xs opacity-50 mt-1">Add a phone so they earn points.</div>`}
+  </div>`;
+}
+const nameBox = () => `<label class="flex items-center gap-2"><span class="text-xs font-bold uppercase opacity-60 whitespace-nowrap">Name for order</span>
+  <input class="input input-bordered input-sm flex-1" placeholder="e.g. Maya" value="${ticket.name}" data-bind="tname"></label>`;
+function addinText(l, c) {
+  return Object.entries(l.addins).filter(([,q]) => q).map(([id,q]) => {
+    const f = c.freeCount[id] || 0, a = addin(id);
+    if (a.group === "Bases") return `<b>Base: ${a.name}</b>${a.price ? ` (${money(a.price)})` : ""}`;
+    return `+ ${q>1?q+"× ":""}${a.name}${f ? ` <span class="text-success">(${f===q?"free":f+" free"})</span>` : a.price ? ` (${money(a.price*q)})` : ""}`;
+  }).join("<br>");
+}
+function linesBox(big=false) {
+  if (!ticket.lines.length) return `<div class="text-center opacity-50 py-6 text-sm">No items yet — ${VARIANTS[vi].key.startsWith("B")?"tap an item on the left":"add items from the menu"}</div>`;
+  const avail = cust.account ? cust.account.pts - ptsUsed() : 0;
+  const editable = isB2();
+  return `<ul class="divide-y divide-base-200">${ticket.lines.map(l => {
+    const it = item(l.item), c = lineCalc(l);
+    const canRedeem = cust.account && !l.reward ? REWARDS.filter(r => eligible(l, r.k) && avail >= r.pts) : [];
+    const body = `<div class="font-medium">${c.qty>1?c.qty+"× ":""}${it.name} <span class="opacity-60">${l.size!=="Regular"?l.size:""}</span>
+          ${editable ? `<span class="text-xs opacity-40">✎ edit</span>` : ""}</div>
+        <div class="text-xs opacity-70 ml-2">${addinText(l, c)}</div>
+        ${l.note ? `<div class="text-xs ml-2 italic text-warning-content bg-warning/30 inline-block px-1 rounded">📝 ${l.note}</div>` : ""}`;
+    return `<li class="py-2 flex gap-2 ${big?"text-base":"text-sm"}">
+      <div class="flex-1 min-w-0">
+        ${editable ? `<button class="text-left w-full hover:bg-base-200 rounded p-1 -m-1" data-editline="${l.id}">${body}</button>` : body}
+        ${l.reward ? `<div class="mt-1"><span class="badge badge-secondary badge-sm">🎁 ${reward(l.reward).name}</span> <button class="link text-xs" data-unredeem="${l.id}">undo</button></div>` : ""}
+        ${canRedeem.map(r => `<button class="btn btn-xs btn-outline btn-secondary mt-1" data-redeem="${l.id}" data-rk="${r.k}">🎁 Use ${r.name} (${r.pts} pts)</button>`).join(" ")}
+      </div>
+      <div class="text-right shrink-0">
+        ${l.reward ? `<div class="line-through opacity-40 text-xs">${money(c.full)}</div>` : ""}
+        <div class="font-semibold">${money(c.total)}</div>
+        <div class="flex gap-1 justify-end mt-1">
+          ${!l.reward ? `<button class="btn btn-xs btn-ghost" data-qty="${l.id}" data-d="-1">−</button><button class="btn btn-xs btn-ghost" data-qty="${l.id}" data-d="1">+</button>` : ""}
+          <button class="btn btn-xs btn-ghost text-error" data-remove="${l.id}">✕</button></div>
+      </div></li>`;
+  }).join("")}</ul>`;
+}
+function totalsBox(t) {
+  return `<div class="text-sm border-t pt-2 space-y-0.5">
+    <div class="flex justify-between"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
+    ${t.discount ? `<div class="flex justify-between text-success"><span>Reward discount</span><span>−${money(t.discount)}</span></div>` : ""}
+    <div class="flex justify-between"><span>Tax (8.25%)</span><span>${money(t.tax)}</span></div>
+    <div class="flex justify-between font-bold text-lg"><span>Total</span><span>${money(t.total)}</span></div>
+    ${cust.account ? `<div class="text-xs opacity-60">Earns ${t.earn} pts when picked up</div>` : ""}
+  </div>`;
+}
+function payState(t) {
+  const gcAmt = pay.gc ? Math.min(GIFTCARDS[pay.gc].bal, t.total) : 0;
+  const remaining = Math.round((t.total - gcAmt)*100)/100;
+  const cash = parseFloat(pay.cash) || 0;
+  const ok = ticket.lines.length > 0 && (remaining <= 0 || pay.method === "card" || cash >= remaining);
+  return { gcAmt, remaining, cash, change: Math.max(0, cash - remaining), ok };
+}
+function paymentBox(t) {
+  const p = payState(t);
+  return `<div class="space-y-2 border-t pt-2">
+    <div class="text-xs font-bold uppercase opacity-60">Payment</div>
+    ${pay.gc ? `<div class="flex justify-between text-sm bg-base-200 rounded p-1 px-2"><span>🎟 ${pay.gc} (bal ${money(GIFTCARDS[pay.gc].bal)} → ${money(GIFTCARDS[pay.gc].bal - p.gcAmt)})</span><span>−${money(p.gcAmt)} <button class="link text-error" data-ungc>✕</button></span></div>`
+      : `<div class="flex gap-2"><input class="input input-bordered input-sm flex-1" placeholder="Gift card code (optional)" value="${pay.gcInput}" data-bind="gcInput"><button class="btn btn-sm" data-applygc>Apply</button></div>
+         ${pay.gcErr ? `<div class="text-error text-xs">${pay.gcErr}</div>` : ""}`}
+    ${p.remaining > 0 ? `
+      <div class="flex justify-between font-semibold"><span>Remaining</span><span>${money(p.remaining)}</span></div>
+      <div class="join w-full">
+        <button class="join-item btn btn-sm flex-1 ${pay.method==="cash"?"btn-primary":""}" data-method="cash">💵 Cash</button>
+        <button class="join-item btn btn-sm flex-1 ${pay.method==="card"?"btn-primary":""}" data-method="card">💳 Store terminal</button>
+      </div>
+      ${pay.method === "cash" ? `
+        <div class="flex gap-1 flex-wrap items-center">
+          <input class="input input-bordered input-sm w-28" placeholder="Received" value="${pay.cash}" data-bind="cash" inputmode="decimal">
+          ${[["exact",p.remaining],["$5",5],["$10",10],["$20",20]].map(([lbl,v]) => `<button class="btn btn-xs" data-cashq="${v}">${lbl}</button>`).join("")}
+        </div>
+        ${p.cash ? `<div class="text-sm ${p.cash>=p.remaining?"text-success font-bold":"text-error"}">${p.cash>=p.remaining?`Change due: ${money(p.change)}`:`Short by ${money(p.remaining-p.cash)}`}</div>` : ""}`
+      : `<div class="text-xs opacity-60">Run ${money(p.remaining)} on the store card reader, then send.</div>`}`
+      : ticket.lines.length ? `<div class="text-success text-sm font-semibold">Fully covered by gift card ✓</div>` : ""}
+    <button class="btn btn-primary w-full" data-complete ${p.ok?"":"disabled"}>Send to board as Preparing · ${money(t.total)}</button>
+  </div>`;
+}
+const flashBox = () => flash ? `<div class="alert alert-success mb-3 py-2"><span>${flash}</span><button class="btn btn-xs" data-dismiss>OK</button></div>` : "";
+
+// ---------- Size / add-in modal ----------
+function openItem(k) {
+  const it = item(k); if (it.soldOut) return;
+  if (!allowsAddins(it) && sizesFor(it).length === 1 && VARIANTS[vi].key.startsWith("B")) {  // POS fast path: food goes straight on
+    addLine({ item:k, size:"Regular", addins:{}, qty:1, note:"" }); return;
+  }
+  modal = { item:k, size: sizesFor(it)[Math.min(1, sizesFor(it).length-1)].k, addins:{}, qty:1, note:"", editId:null };
+  render();
+}
+function editLine(id) {
+  const l = ticket.lines.find(x => x.id === id);
+  modal = { item:l.item, size:l.size, addins:{ ...l.addins }, qty:l.qty, note:l.note || "", editId:id };
+  render();
+}
+function modalHtml() {
+  if (!modal) return "";
+  const it = item(modal.item);
+  const preview = lineCalc({ ...modal, reward:null });
+  const errs = addinErrors(modal.item, modal.addins);
+  const groups = groupsFor(it);
+  const label = modal.editId ? "Save changes" : `Add to ${VARIANTS[vi].key==="A"?"cart":"ticket"}`;
+  return `<div class="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4" data-modalbg>
+    <div class="card bg-base-100 w-full max-w-lg shadow-xl max-h-[90vh] overflow-y-auto"><div class="card-body p-5">
+      <h3 class="text-xl font-bold">${it.emoji} ${it.name} ${modal.editId ? `<span class="badge badge-ghost">editing</span>` : ""}</h3>
+      <div class="text-xs font-bold uppercase opacity-60 mt-2">Size</div>
+      <div class="join">${sizesFor(it).map(s => `<button class="join-item btn btn-sm ${modal.size===s.k?"btn-primary":""}" data-msize="${s.k}">${s.k} · ${money(it.price+s.d)}</button>`).join("")}</div>
+      ${groups.map(g => {
+        const rule = GROUP_RULES[g];
+        const head = `<div class="text-xs font-bold uppercase opacity-60 mt-3">${g}${rule ? ` <span class="badge badge-sm ${errs.some(e=>e.includes("base"))?"badge-error":"badge-ghost"} normal-case">required · pick ${rule.max===1?"one":rule.min+"+"}</span>` : ""}</div>`;
+        if (rule && rule.max === 1) return head + `<div class="flex flex-wrap gap-1">${ADDINS.filter(a => a.group===g).map(a =>
+          `<button class="btn btn-sm ${modal.addins[a.id]?"btn-secondary":"btn-outline"}" data-mpick="${a.id}">${a.name}${a.price?` +${money(a.price)}`:""}</button>`).join("")}</div>`;
+        return head + `<div class="grid grid-cols-2 gap-1">${ADDINS.filter(a => a.group===g).map(a => {
+          const q = modal.addins[a.id] || 0;
+          return `<div class="flex items-center justify-between rounded px-2 py-1 ${a.soldOut?"opacity-40":q?"bg-primary/10":"bg-base-200"}">
+            <span class="text-sm">${a.name} <span class="opacity-60 text-xs">${a.soldOut?"(sold out)":a.price?"+"+money(a.price):"free"}</span></span>
+            ${a.soldOut ? "" : `<span class="flex items-center gap-1"><button class="btn btn-xs btn-circle" data-maddin="${a.id}" data-d="-1">−</button><span class="w-4 text-center text-sm">${q}</span><button class="btn btn-xs btn-circle" data-maddin="${a.id}" data-d="1">+</button></span>`}
+          </div>`; }).join("")}</div>`;
+      }).join("") || `<p class="text-sm opacity-60 mt-2">No add-ins for this item.</p>`}
+      ${isB2() ? `<div class="text-xs font-bold uppercase opacity-60 mt-3">Note (optional)</div>
+        <input class="input input-bordered input-sm" maxlength="60" placeholder="e.g. light ice, nut allergy" value="${modal.note}" data-bind="mnote">` : ""}
+      ${errs.length ? `<div class="text-error text-sm mt-2">${errs.join(" ")}</div>` : ""}
+      <div class="flex items-center justify-between mt-4">
+        <span class="font-bold">${money(preview.full)}</span>
+        <div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-mcancel>Cancel</button><button class="btn btn-primary btn-sm" data-madd ${errs.length?"disabled":""}>${label}</button></div>
+      </div>
+    </div></div></div>`;
+}
+function addLine(l) { ticket.lines.push({ id: lineId++, reward:null, note:"", ...l }); modal = null; flash = ""; render(); }
+
+function doneHtml() {
+  if (!done) return "";
+  return `<div class="fixed inset-0 z-50 bg-black/50 grid place-items-center p-4">
+    <div class="card bg-base-100 w-full max-w-md shadow-2xl text-center"><div class="card-body items-center">
+      <div class="text-6xl">✅</div>
+      <div class="text-sm opacity-60">Order #${done.no} sent to the board as Preparing</div>
+      <div class="text-3xl font-bold">${done.name || "Walk-in"}</div>
+      ${done.change != null ? `<div class="mt-4 text-sm uppercase opacity-60">Change due</div><div class="text-6xl font-black text-success">${money(done.change)}</div>`
+        : `<div class="mt-4 text-xl">${done.paid}</div>`}
+      <div class="text-sm opacity-70 mt-2">Total ${money(done.total)}${done.earn != null ? ` · ${done.name} earns ${done.earn} pts at pickup` : ""}</div>
+      <button class="btn btn-primary btn-wide mt-4" data-next>Next customer →</button>
+    </div></div></div>`;
+}
+
+// ---------- A ----------
+function renderA() {
+  const t = totals(ticket.lines), count = ticket.lines.reduce((s,l)=>s+(l.reward?1:l.qty),0);
+  const header = `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h1 class="text-2xl font-bold">${aView==="menu" ? "New in-store order" : "Cart & checkout"}</h1>
+      ${aView==="menu" ? `<button class="btn btn-primary btn-sm" data-aview="cart">Cart (${count}) · ${money(t.total)} →</button>`
+                       : `<button class="btn btn-ghost btn-sm" data-aview="menu">← Back to menu</button>`}</div>`;
+  if (aView === "menu") {
+    const rows = ITEMS.filter(i => aTab === "all" || i.cat === aTab);
+    const pages = Math.max(1, Math.ceil(rows.length/12)); aPage = Math.min(aPage, pages);
+    const slice = rows.slice((aPage-1)*12, aPage*12);
+    const tabs = [{ slug:"all", name:"All" }, ...CATS].map(c => `<a role="tab" class="tab whitespace-nowrap ${aTab===c.slug?"tab-active font-semibold":""}" data-atab="${c.slug}">${c.name}</a>`).join("");
+    return { info:`view=menu tab=${aTab} page=${aPage}/${pages}`, html: `${flashBox()}${header}
+      <div role="tablist" class="tabs tabs-boxed overflow-x-auto flex-nowrap bg-base-100 mb-3">${tabs}</div>
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">${slice.map(i => `
+        <div class="card bg-base-100 shadow-sm ${i.soldOut?"opacity-50":""}">
+          <figure class="bg-gradient-to-br from-pink-100 to-sky-100 h-24 text-5xl">${i.emoji}</figure>
+          <div class="card-body p-3 gap-1">
+            ${aTab==="all"?`<span class="badge badge-ghost badge-sm">${catOf(i.cat).name}</span>`:""}
+            <h3 class="font-semibold leading-tight">${i.name}</h3><p class="text-xs opacity-70">${i.desc}</p>
+            <div class="flex items-center justify-between mt-1"><span class="font-bold">from ${money(i.price)}</span>
+              ${i.soldOut ? `<span class="badge badge-error badge-outline badge-sm">Sold out</span>` : `<button class="btn btn-primary btn-xs" data-item="${i.k}">Add</button>`}</div>
+          </div></div>`).join("")}</div>
+      ${pages > 1 ? `<div class="flex justify-center mt-4"><div class="join">${Array.from({length:pages},(_,i)=>`<button class="join-item btn btn-sm ${aPage===i+1?"btn-primary":""}" data-apage="${i+1}">${i+1}</button>`).join("")}</div></div>` : ""}` };
+  }
+  return { info:"view=cart", html: `${flashBox()}${header}
+    <div class="grid md:grid-cols-5 gap-4">
+      <div class="md:col-span-3 bg-base-100 rounded-box shadow-sm p-4">${linesBox(true)}${totalsBox(t)}</div>
+      <div class="md:col-span-2 bg-base-100 rounded-box shadow-sm p-4 space-y-3">
+        <div class="text-xs font-bold uppercase opacity-60">Rewards</div>${customerBox()}${paymentBox(t)}</div>
+    </div>` };
+}
+
+// ---------- B / B2 ----------
+function renderB(enh) {
+  const t = totals(ticket.lines);
+  let list, tabs, search = "";
+  if (enh) {
+    const tabDefs = [{ slug:"popular", name:"⭐ Popular" }, ...CATS];
+    tabs = tabDefs.map(c => `<button class="btn btn-sm ${!b2Q && b2Tab===c.slug?"btn-primary":"btn-ghost bg-base-100"} ${c.slug==="byo"?"border-accent":""}" data-b2tab="${c.slug}">${c.slug==="byo"?"🧪 ":""}${c.name}</button>`).join("");
+    search = `<label class="input input-bordered input-sm flex items-center gap-2 mb-2">🔎<input type="search" class="grow" placeholder="Find an item… (e.g. dirty, cookie)" value="${b2Q}" data-bind="b2q"></label>`;
+    if (b2Q) list = ITEMS.filter(i => (i.name + " " + i.desc).toLowerCase().includes(b2Q.toLowerCase()));
+    else if (b2Tab === "popular") list = ITEMS.filter(i => i.popular).sort((a,b) => (b.k==="byo") - (a.k==="byo"));
+    else list = ITEMS.filter(i => i.cat === b2Tab);
+  } else {
+    tabs = CATS.map(c => `<button class="btn btn-sm ${bTab===c.slug?"btn-primary":"btn-ghost bg-base-100"}" data-btab="${c.slug}">${c.name}</button>`).join("");
+    list = ITEMS.filter(i => i.cat === bTab);
+  }
+  const buttons = list.map(i => `
+    <button class="btn h-24 flex-col gap-0 normal-case ${i.soldOut?"btn-disabled opacity-40":i.k==="byo"?"bg-accent/20 border-accent hover:bg-accent/40":"bg-base-100 hover:bg-primary/10 border-base-300"}" data-item="${i.k}" ${i.soldOut?"disabled":""}>
+      <span class="text-base font-bold leading-tight">${i.k==="byo"?"🧪 ":""}${i.name}</span>
+      <span class="text-xs opacity-60 font-normal">${i.soldOut?"SOLD OUT":"from "+money(i.price)}${enh && (b2Q || b2Tab==="popular") ? ` · ${catOf(i.cat).name}` : ""}</span>
+    </button>`).join("") || `<div class="col-span-full text-center opacity-50 py-8">No items match “${b2Q}”</div>`;
+  return { info: enh ? `tab=${b2Q ? "(search)" : b2Tab} q="${b2Q}"` : `tab=${bTab}`, html: `${flashBox()}
+    <div class="grid lg:grid-cols-5 gap-4">
+      <section class="lg:col-span-3">
+        ${search}
+        <div class="flex flex-wrap gap-1 mb-3">${tabs}</div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">${buttons}</div>
+        <p class="text-xs opacity-50 mt-2">Drinks open size & add-ins. Food goes straight onto the ticket.${enh ? " Tap a ticket line to edit it or add a note." : ""}</p>
+      </section>
+      <aside class="lg:col-span-2 bg-base-100 rounded-box shadow-md p-4 space-y-3 lg:sticky lg:top-20 self-start">
+        <div class="flex justify-between items-center"><h2 class="font-bold text-lg">Ticket #${orderNo}</h2>
+          ${ticket.lines.length ? `<button class="btn btn-ghost btn-xs" data-clear>Clear</button>` : ""}</div>
+        ${customerBox()}
+        ${enh ? nameBox() : ""}
+        ${linesBox()}
+        ${totalsBox(t)}
+        ${paymentBox(t)}
+      </aside>
+    </div>` };
+}
+
+// ---------- C ----------
+function renderC() {
+  const opt = (v, l, cur, dis=false) => `<option value="${v}" ${cur===v?"selected":""} ${dis?"disabled":""}>${l}</option>`;
+  const rows = cRows.map((r, i) => {
+    const it = r.item ? item(r.item) : null;
+    return `<tr>
+      <td>${i+1}</td>
+      <td><select class="select select-bordered select-sm" data-crow="${i}" data-cf="item">${opt("","— choose item —",r.item)}
+        ${CATS.map(c => `<optgroup label="${c.name}">${ITEMS.filter(x=>x.cat===c.slug).map(x => opt(x.k, x.name + (x.soldOut?" (sold out)":""), r.item)).join("")}</optgroup>`).join("")}</select></td>
+      <td><select class="select select-bordered select-sm" data-crow="${i}" data-cf="size">${opt("","—",r.size)}${it ? sizesFor(it).map(s => opt(s.k, `${s.k} (${money(it.price+s.d)})`, r.size)).join("") : ""}</select></td>
+      <td><select multiple class="select select-bordered select-sm h-20" data-crow="${i}" data-cf="addins">${ADDINS.map(a => `<option value="${a.id}" ${r.addins.includes(a.id)?"selected":""}>${a.group==="Bases"?"Base: ":""}${a.name}${a.soldOut?" (sold out)":""}</option>`).join("")}</select></td>
+      <td><input type="number" min="1" class="input input-bordered input-sm w-16" value="${r.qty}" data-crow="${i}" data-cf="qty"></td>
+      <td><select class="select select-bordered select-sm" data-crow="${i}" data-cf="reward">${opt("","None",r.reward)}${REWARDS.map(rw => opt(rw.k, `${rw.name} (${rw.pts})`, r.reward)).join("")}</select></td>
+      <td><button class="btn btn-ghost btn-xs text-error" data-cdel="${i}">Delete</button></td></tr>`;
+  }).join("");
+  return { info:`rows=${cRows.length} errors=${cErrors.length}`, html: `${flashBox()}
+    <h1 class="text-2xl font-bold mb-3">New in-store order</h1>
+    ${cErrors.length ? `<div class="alert alert-error mb-3 text-sm"><ul class="list-disc ml-4">${cErrors.map(e=>`<li>${e}</li>`).join("")}</ul></div>` : ""}
+    <form class="bg-base-100 rounded-box shadow-sm p-4 space-y-4" onsubmit="return false">
+      <div class="overflow-x-auto"><table class="table table-sm">
+        <thead><tr><th>#</th><th>Item</th><th>Size</th><th>Add-ins (Ctrl+click; 1 each)</th><th>Qty</th><th>Reward</th><th></th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <button class="btn btn-sm" data-cadd>+ Add another item</button>
+      <div class="grid md:grid-cols-2 gap-4">
+        <label class="form-control"><span class="label-text">Rewards phone (optional)</span>
+          <input class="input input-bordered input-sm" value="${cPhone}" data-bind="cPhone">
+          <label class="label cursor-pointer justify-start gap-2"><input type="checkbox" class="checkbox checkbox-sm" ${cCreate?"checked":""} data-ccreate><span class="label-text text-xs">Create account if this number is new</span></label></label>
+        <label class="form-control"><span class="label-text">Gift card code (optional)</span><input class="input input-bordered input-sm" value="${cGc}" data-bind="cGc"></label>
+        <label class="form-control"><span class="label-text">Pay remaining with</span>
+          <select class="select select-bordered select-sm" data-cmethod>${opt("cash","Cash",cMethod)}${opt("card","Store terminal card",cMethod)}</select></label>
+        <label class="form-control"><span class="label-text">Cash received (if cash)</span><input class="input input-bordered input-sm" value="${cCash}" data-bind="cCash"></label>
+      </div>
+      <p class="text-xs opacity-60">Totals, tax, and change are calculated after you submit.</p>
+      <button class="btn btn-primary" data-csubmit>Place order</button>
+    </form>` };
+}
+function submitC() {
+  cErrors = [];
+  const lines = [];
+  const phone = digits(cPhone); let acct = null;
+  if (phone) { acct = ACCOUNTS[phone]; if (!acct) { if (cCreate) acct = ACCOUNTS[phone] = { name:"New customer", pts:0 }; else cErrors.push(`Phone: no rewards account for ${fmtPhone(phone)}. Tick “create account” or clear it.`); } }
+  let ptsNeeded = 0;
+  cRows.forEach((r, i) => {
+    if (!r.item) { cErrors.push(`Row ${i+1}: choose an item.`); return; }
+    const it = item(r.item);
+    if (it.soldOut) cErrors.push(`Row ${i+1}: ${it.name} is sold out.`);
+    if (!r.size) cErrors.push(`Row ${i+1}: choose a size.`);
+    const ad = Object.fromEntries(r.addins.map(a=>[a,1]));
+    addinErrors(r.item, ad).forEach(e => cErrors.push(`Row ${i+1}: ${e}`));
+    r.addins.forEach(a => addin(a).soldOut && cErrors.push(`Row ${i+1}: ${addin(a).name} is sold out.`));
+    if (r.reward) { if (!acct) cErrors.push(`Row ${i+1}: a reward needs a rewards phone.`); else if (r.size && !eligible(r, r.reward)) cErrors.push(`Row ${i+1}: ${reward(r.reward).name} doesn't apply to this item/size.`); ptsNeeded += reward(r.reward).pts; }
+    lines.push({ id:i, item:r.item, size:r.size || sizesFor(it)[0].k, addins:ad, qty:+r.qty||1, reward:r.reward||null });
+  });
+  if (acct && ptsNeeded > acct.pts) cErrors.push(`Rewards: needs ${ptsNeeded} pts, account has ${acct.pts}.`);
+  if (cErrors.length) { render(); return; }
+  const t = totals(lines);
+  let rem = t.total, gcNote = "";
+  if (cGc) { const g = GIFTCARDS[cGc.trim().toUpperCase()]; if (!g || g.bal <= 0) { cErrors.push("Gift card: code not found or empty."); render(); return; } const use = Math.min(g.bal, rem); rem -= use; gcNote = ` gift card −${money(use)};`; }
+  const cash = parseFloat(cCash) || 0;
+  if (rem > 0 && cMethod === "cash" && cash < rem) { cErrors.push(`Cash received ${money(cash)} is less than ${money(rem)} due.`); render(); return; }
+  flash = `✅ Order #${orderNo} sent to the board as Preparing — total ${money(t.total)};${gcNote} ${rem>0 ? (cMethod==="cash" ? `cash, change ${money(cash-rem)}` : "store card") : ""}`;
+  LOG.push(`#${orderNo} ${money(t.total)} (C form)`); orderNo++;
+  cRows = [{ item:"", size:"", addins:[], qty:1, reward:"" }]; cPhone = ""; cGc = ""; cCash = ""; cCreate = false; render();
+}
+
+// ---------- Complete — create_instore_order() stand-in ----------
+function complete() {
+  const t = totals(ticket.lines), p = payState(t);
+  if (!p.ok) return;
+  if (cust.account) cust.account.pts -= ptsUsed();
+  if (pay.gc) GIFTCARDS[pay.gc].bal = Math.round((GIFTCARDS[pay.gc].bal - p.gcAmt)*100)/100;
+  const parts = [];
+  if (p.gcAmt) parts.push(`gift card ${money(p.gcAmt)}`);
+  if (p.remaining > 0) parts.push(pay.method === "cash" ? `cash ${money(p.remaining)} (change ${money(p.change)})` : `store card ${money(p.remaining)}`);
+  const name = ticket.name || (cust.account && cust.account.name) || "";
+  LOG.push(`#${orderNo} "${name || "Walk-in"}" ${money(t.total)} ${parts.join("+")}`);
+  if (isB2()) {
+    done = { no: orderNo, name, total: t.total,
+      change: p.remaining > 0 && pay.method === "cash" ? p.change : null,
+      paid: parts.join(" + ") || "Paid", earn: cust.account ? t.earn : null };
+  } else {
+    flash = `✅ Order #${orderNo} sent to the board as Preparing — ${money(t.total)} · ${parts.join(" + ")}${cust.account ? ` · ${cust.account.name} earns ${t.earn} pts at pickup` : ""}`;
+  }
+  orderNo++; newTicket(); aView = "menu"; render();
+}
+
+// ---------- Render ----------
+function render() {
+  const f = document.activeElement, fk = f && f.dataset ? (f.dataset.bind || "") : "", pos = f && f.selectionStart;
+  const v = VARIANTS[vi], out = v.render();
+  document.getElementById("app").innerHTML = out.html;
+  document.getElementById("modal").innerHTML = modalHtml() + doneHtml();
+  document.getElementById("variantLabel").textContent = `${v.key} · ${v.name}  (${vi+1}/${VARIANTS.length})`;
+  if (fk) { const el = document.querySelector(`[data-bind="${fk}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos,pos); } catch(_){} } }
+  const t = totals(ticket.lines), p = payState(t);
+  document.getElementById("state").textContent =
+`STATE   variant=${v.key}  ${out.info}  modal=${modal ? item(modal.item).name + (modal.editId ? " (editing)" : "") : "closed"}
+ticket  Order(status=cart, type=in_store, placed_by=Jordan, customer_name="${ticket.name}") · ${ticket.lines.map(l => `${item(l.item).name} ${l.size}${l.reward?" 🎁":""}${l.note?` [note: ${l.note}]`:""}`).join(", ") || "—"}
+totals  subtotal ${money(t.subtotal)} · discount ${money(t.discount)} · tax ${money(t.tax)} · total ${money(t.total)} · remaining ${money(p.remaining)} · ready=${p.ok}
+rewards ${cust.account ? `${cust.account.name} ${cust.account.pts} pts, spending ${ptsUsed()}` : "none linked"}
+log     ${LOG.slice(-3).join("  |  ") || "(no orders sent yet)"}`;
+}
+function setVariant(n) { vi = (n + VARIANTS.length) % VARIANTS.length; modal = null; done = null; try { localStorage.setItem("sd-instore-variant2", vi); } catch (e) {} render(); }
+
+// ---------- Events ----------
+document.addEventListener("input", e => {
+  const b = e.target.dataset.bind;
+  if (b === "phone") { cust.phone = e.target.value; cust.notFound = false; }
+  else if (b === "gcInput") { pay.gcInput = e.target.value; pay.gcErr = ""; }
+  else if (b === "cash") { pay.cash = e.target.value; render(); }
+  else if (b === "tname") ticket.name = e.target.value;
+  else if (b === "mnote") modal.note = e.target.value;
+  else if (b === "b2q") { b2Q = e.target.value; render(); }
+  else if (b === "cPhone") cPhone = e.target.value;
+  else if (b === "cGc") cGc = e.target.value;
+  else if (b === "cCash") cCash = e.target.value;
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.crow !== undefined) {
+    const r = cRows[+t.dataset.crow], f = t.dataset.cf;
+    if (f === "addins") r.addins = [...t.selectedOptions].map(o => o.value);
+    else if (f === "item") { r.item = t.value; r.size = ""; }
+    else r[f] = t.value;
+    render();
+  }
+  if (t.hasAttribute("data-ccreate")) cCreate = t.checked;
+  if (t.hasAttribute("data-cmethod")) cMethod = t.value;
+});
+document.addEventListener("click", e => {
+  if (e.target.hasAttribute && e.target.hasAttribute("data-modalbg")) { modal = null; render(); return; }
+  const el = e.target.closest("button,a"); if (!el) return;
+  const d = el.dataset;
+  if (d.item) openItem(d.item);
+  else if (d.editline) editLine(+d.editline);
+  else if (d.msize) { modal.size = d.msize; render(); }
+  else if (d.mpick) { const g = addin(d.mpick).group; ADDINS.filter(a => a.group === g).forEach(a => delete modal.addins[a.id]); modal.addins[d.mpick] = 1; render(); }
+  else if (d.maddin) { const q = (modal.addins[d.maddin]||0) + +d.d; modal.addins[d.maddin] = Math.max(0, Math.min(5, q)); render(); }
+  else if (el.hasAttribute("data-mcancel")) { modal = null; render(); }
+  else if (el.hasAttribute("data-madd")) {
+    const a = Object.fromEntries(Object.entries(modal.addins).filter(([,q])=>q));
+    if (addinErrors(modal.item, a).length) return;
+    if (modal.editId) {
+      const l = ticket.lines.find(x => x.id === modal.editId);
+      Object.assign(l, { size:modal.size, addins:a, note:modal.note.trim() });
+      if (l.reward && !eligible(l, l.reward)) l.reward = null;   // e.g. resized away from 24oz
+      modal = null; render();
+    } else addLine({ item:modal.item, size:modal.size, addins:a, qty:1, note:modal.note.trim() });
+  }
+  else if (d.remove) { ticket.lines = ticket.lines.filter(l => l.id !== +d.remove); render(); }
+  else if (d.qty) { const l = ticket.lines.find(x => x.id === +d.qty); l.qty = Math.max(1, l.qty + +d.d); render(); }
+  else if (d.redeem) { ticket.lines.find(x => x.id === +d.redeem).reward = d.rk; render(); }
+  else if (d.unredeem) { ticket.lines.find(x => x.id === +d.unredeem).reward = null; render(); }
+  else if (el.hasAttribute("data-lookup")) {
+    const p = digits(cust.phone);
+    if (ACCOUNTS[p]) { cust.phone = p; cust.account = ACCOUNTS[p]; cust.notFound = false; if (!ticket.name) ticket.name = ACCOUNTS[p].name.split(" ")[0]; }
+    else cust.notFound = true; render();
+  }
+  else if (el.hasAttribute("data-create")) { const p = digits(cust.phone); if (p.length === 10) { ACCOUNTS[p] = { name: ticket.name || "New customer", pts:0 }; cust.phone = p; cust.account = ACCOUNTS[p]; cust.notFound = false; } render(); }
+  else if (el.hasAttribute("data-skip")) { cust.phone = ""; cust.notFound = false; render(); }
+  else if (el.hasAttribute("data-unlink")) { ticket.lines.forEach(l => l.reward = null); cust = { phone:"", account:null, notFound:false }; render(); }
+  else if (el.hasAttribute("data-applygc")) { const c = pay.gcInput.trim().toUpperCase(); if (GIFTCARDS[c] && GIFTCARDS[c].bal > 0) { pay.gc = c; pay.gcErr = ""; } else pay.gcErr = "Gift card not found or has $0 balance."; render(); }
+  else if (el.hasAttribute("data-ungc")) { pay.gc = null; render(); }
+  else if (d.method) { pay.method = d.method; render(); }
+  else if (d.cashq) { pay.cash = (+d.cashq).toFixed(2); render(); }
+  else if (el.hasAttribute("data-complete")) complete();
+  else if (el.hasAttribute("data-clear")) { if (!isB2() || confirm(`Clear ticket #${orderNo}? ${ticket.lines.length} item(s) will be removed.`)) { newTicket(); render(); } }
+  else if (el.hasAttribute("data-dismiss")) { flash = ""; render(); }
+  else if (el.hasAttribute("data-next")) { done = null; render(); }
+  else if (d.aview) { aView = d.aview; render(); }
+  else if (d.atab) { aTab = d.atab; aPage = 1; render(); }
+  else if (d.apage) { aPage = +d.apage; render(); }
+  else if (d.btab) { bTab = d.btab; render(); }
+  else if (d.b2tab) { b2Tab = d.b2tab; b2Q = ""; render(); }
+  else if (el.hasAttribute("data-cadd")) { cRows.push({ item:"", size:"", addins:[], qty:1, reward:"" }); render(); }
+  else if (d.cdel) { cRows.splice(+d.cdel, 1); if (!cRows.length) cRows.push({ item:"", size:"", addins:[], qty:1, reward:"" }); render(); }
+  else if (el.hasAttribute("data-csubmit")) submitC();
+});
+document.getElementById("prev").onclick = () => setVariant(vi - 1);
+document.getElementById("next").onclick = () => setVariant(vi + 1);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && modal) { modal = null; render(); return; }
+  if (["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (e.key === "ArrowLeft") setVariant(vi - 1);
+  if (e.key === "ArrowRight") setVariant(vi + 1);
+});
+render();
+</script>
+</body>
+</html>

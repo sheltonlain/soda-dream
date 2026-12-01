@@ -1,0 +1,367 @@
+<!doctype html>
+<!--
+  THROWAWAY PROTOTYPE — not production code.
+  Question: Which layout should the customer menu page use?
+    A = flat grid + category filter
+    B = category sections by default, flat paginated grid once the customer searches/sorts/filters
+    C = category tabs (incl. "All"), search/sort/pages inside the current tab
+  DECISION (2026-11-30): D1 — C's category tabs (with "All" + match counts) over A's card grid,
+    with a compact search box (icon, ~220px) + sort dropdown on the same row as the "Menu" heading.
+    Why: tabs feel like a real ordering app, the grid shows photos well, and a compact search keeps
+    focus on the tabs while all four list features (search/sort/filter/pagination) stay visible.
+  Open this file directly in a browser. Switch variants with the bar at the bottom or the ← / → keys.
+-->
+<html lang="en" data-theme="cupcake">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soda Dream — Menu prototype</title>
+<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.10"></script>
+</head>
+<body class="bg-base-200 min-h-screen pb-56">
+
+<!-- Shared site shell (constant across variants) -->
+<div class="navbar bg-base-100 shadow-sm sticky top-0 z-20">
+  <div class="flex-1"><span class="text-xl font-bold text-primary px-2">🥤 Soda Dream</span></div>
+  <div class="flex-none gap-2">
+    <a class="btn btn-ghost btn-sm">Menu</a>
+    <a class="btn btn-ghost btn-sm">Rewards <span class="badge badge-secondary badge-sm">240 pts</span></a>
+    <a class="btn btn-primary btn-sm" id="cartBtn">Cart (0)</a>
+  </div>
+</div>
+
+<main id="app" class="max-w-6xl mx-auto px-4 py-6"></main>
+
+<!-- State panel -->
+<div class="fixed bottom-16 left-0 right-0 z-30 pointer-events-none">
+  <div class="max-w-6xl mx-auto px-4">
+    <pre id="state" class="pointer-events-auto text-xs bg-neutral text-neutral-content rounded-lg p-3 opacity-95 overflow-x-auto"></pre>
+  </div>
+</div>
+
+<!-- Variant switcher (deliberately not DaisyUI-styled, so it's clearly not part of the design) -->
+<div style="position:fixed;bottom:0;left:0;right:0;z-index:40;background:#111;color:#fff;font:13px system-ui;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px">
+  <button id="prev" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">←</button>
+  <span id="variantLabel" style="min-width:320px;text-align:center"></span>
+  <button id="next" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">→</button>
+  <span style="opacity:.6">PROTOTYPE · ← / → to switch</span>
+</div>
+
+<script>
+// ---------- Fake data (mirrors MenuCategory / MenuItem / MenuItemSize) ----------
+const CATEGORIES = [
+  { slug: "dirty-sodas", name: "Dirty Sodas", order: 1 },
+  { slug: "refreshers",  name: "Refreshers",  order: 2 },
+  { slug: "energy",      name: "Energy",      order: 3 },
+  { slug: "cookies",     name: "Cookies",     order: 4 },
+  { slug: "treats",      name: "Treats",      order: 5 },
+];
+const I = (cat, order, name, desc, price, emoji, soldOut=false) => ({ cat, order, name, desc, price, emoji, soldOut });
+const ITEMS = [
+  I("dirty-sodas",1,"Dirty Dr Pepper","Dr Pepper, coconut syrup, lime, coconut cream",3.49,"🥤"),
+  I("dirty-sodas",2,"Dirty Coke","Coke, coconut syrup, lime",3.49,"🥤"),
+  I("dirty-sodas",3,"Coconut Cloud","Sprite, coconut syrup, coconut cream",3.29,"☁️"),
+  I("dirty-sodas",4,"Raspberry Dream","Dr Pepper, raspberry, vanilla cream",3.79,"🍇"),
+  I("dirty-sodas",5,"Southern Belle","Dr Pepper, coconut, peach",3.79,"🍑"),
+  I("dirty-sodas",6,"Pineapple Punch","Sprite, pineapple, coconut",3.59,"🍍"),
+  I("dirty-sodas",7,"Vanilla Velvet","Coke, vanilla syrup, vanilla cream",3.49,"🍦"),
+  I("dirty-sodas",8,"Root Beer Float","Root beer, vanilla cream",3.99,"🍺",true),
+  I("refreshers",1,"Strawberry Lemonade","Lemonade, strawberry purée",3.29,"🍓"),
+  I("refreshers",2,"Mango Tango","Mango, passion fruit, lemonade",3.49,"🥭"),
+  I("refreshers",3,"Blue Lagoon","Blue raspberry, Sprite, lime",3.49,"💙"),
+  I("refreshers",4,"Peach Sunrise","Peach, orange, grenadine",3.29,"🌅"),
+  I("refreshers",5,"Cherry Limeade","Sprite, cherry, fresh lime",2.99,"🍒"),
+  I("refreshers",6,"Watermelon Splash","Watermelon, mint, soda water",3.49,"🍉",true),
+  I("energy",1,"Pink Thunder","Energy drink, strawberry, coconut cream",4.49,"⚡"),
+  I("energy",2,"Tropical Charge","Energy drink, mango, pineapple",4.49,"🌴"),
+  I("energy",3,"Blue Bolt","Energy drink, blue raspberry, lime",4.29,"🔵"),
+  I("energy",4,"Lime Rush","Energy drink, lime, mint",4.29,"🍋"),
+  I("cookies",1,"Pink Sugar Cookie","Soft sugar cookie, pink frosting",2.49,"🍪"),
+  I("cookies",2,"Chocolate Chip","Classic chocolate chip",2.29,"🍪"),
+  I("cookies",3,"Snickerdoodle","Cinnamon sugar cookie",2.29,"🍪"),
+  I("cookies",4,"Lemon Crinkle","Lemon cookie, powdered sugar",2.49,"🍋"),
+  I("cookies",5,"Cookie 4-Pack","Any four cookies",8.49,"📦"),
+  I("treats",1,"Pretzel Bites","Warm pretzel bites, cheese dip",3.99,"🥨"),
+  I("treats",2,"Cinnamon Sugar Pretzel","Soft pretzel, cinnamon sugar",3.49,"🥨"),
+  I("treats",3,"Krispie Square","Marshmallow rice crispy treat",2.49,"🟨"),
+  I("treats",4,"Fudge Brownie","Chocolate fudge brownie",2.99,"🍫"),
+  I("treats",5,"Mini Donuts (6)","Cinnamon sugar mini donuts",4.49,"🍩"),
+  I("treats",6,"Cheesecake Cup","Strawberry cheesecake cup",3.99,"🍰"),
+];
+const catName = s => CATEGORIES.find(c => c.slug === s).name;
+const catOrder = s => CATEGORIES.find(c => c.slug === s).order;
+const PAGE_SIZE = 12;
+
+// ---------- The "filter_menu()" a Django query function would do ----------
+const SORTS = {
+  menu:       { label: "Menu order",         fn: (a,b) => catOrder(a.cat)-catOrder(b.cat) || a.order-b.order },
+  name:       { label: "Name A–Z",           fn: (a,b) => a.name.localeCompare(b.name) },
+  price_asc:  { label: "Price: low to high", fn: (a,b) => a.price-b.price },
+  price_desc: { label: "Price: high to low", fn: (a,b) => b.price-a.price },
+};
+function filterMenu({ q, category, sort }) {
+  let rows = ITEMS.filter(i => !i.soldOut);               // customers never see sold-out items
+  if (category && category !== "all") rows = rows.filter(i => i.cat === category);
+  if (q) { const t = q.toLowerCase(); rows = rows.filter(i => (i.name + " " + i.desc).toLowerCase().includes(t)); }
+  return rows.sort(SORTS[sort] ? SORTS[sort].fn : SORTS.menu.fn);
+}
+function paginate(rows, page) {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  page = Math.min(Math.max(1, page), pages);
+  return { page, pages, slice: rows.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE) };
+}
+
+// ---------- In-memory state (would be URL query params in Django) ----------
+let state = { q: "", category: "all", sort: "menu", page: 1 };
+let cart = 0;
+const VARIANTS = [
+  { key: "A", name: "Flat grid + category filter", render: renderA },
+  { key: "B", name: "Sections → flat grid when searching/sorting", render: renderB },
+  { key: "C", name: "Category tabs (with All)", render: renderC },
+  { key: "D1", name: "D · search in the title row", render: () => renderD(1) },
+  { key: "D2", name: "D · search inside the tab bar", render: () => renderD(2) },
+  { key: "D3", name: "D · search icon that expands", render: () => renderD(3) },
+];
+let searchOpen = false; // D3 only
+let vi = 0;
+try { const s = localStorage.getItem("sd-menu-variant"); if (s !== null) vi = +s % VARIANTS.length; } catch (e) {}
+
+// ---------- Shared bits ----------
+const money = n => "$" + n.toFixed(2);
+function sortSelect(cls="select select-bordered select-sm") {
+  return `<select class="${cls}" data-bind="sort">${Object.entries(SORTS).map(([k,v]) =>
+    `<option value="${k}" ${state.sort===k?"selected":""}>${v.label}</option>`).join("")}</select>`;
+}
+function searchBox(ph="Search the menu…", cls="input input-bordered input-sm w-full") {
+  return `<input type="search" class="${cls}" placeholder="${ph}" value="${state.q}" data-bind="q">`;
+}
+function pager(p) {
+  if (p.pages <= 1) return "";
+  let b = `<button class="join-item btn btn-sm" data-page="${p.page-1}" ${p.page===1?"disabled":""}>«</button>`;
+  for (let i=1;i<=p.pages;i++) b += `<button class="join-item btn btn-sm ${i===p.page?"btn-active btn-primary":""}" data-page="${i}">${i}</button>`;
+  b += `<button class="join-item btn btn-sm" data-page="${p.page+1}" ${p.page===p.pages?"disabled":""}>»</button>`;
+  return `<div class="flex justify-center mt-6"><div class="join">${b}</div></div>`;
+}
+function card(i, showBadge=true) {
+  return `<div class="card bg-base-100 shadow-sm hover:shadow-md transition">
+    <figure class="bg-gradient-to-br from-pink-100 to-sky-100 h-28 text-5xl">${i.emoji}</figure>
+    <div class="card-body p-4 gap-1">
+      ${showBadge ? `<span class="badge badge-ghost badge-sm">${catName(i.cat)}</span>` : ""}
+      <h3 class="font-semibold leading-tight">${i.name}</h3>
+      <p class="text-xs opacity-70">${i.desc}</p>
+      <div class="flex items-center justify-between mt-2">
+        <span class="font-bold">from ${money(i.price)}</span>
+        <button class="btn btn-primary btn-xs" data-add>Add</button>
+      </div>
+    </div></div>`;
+}
+function emptyState() {
+  return `<div class="text-center py-16 opacity-70">No drinks or treats match “${state.q}”. <button class="link" data-clear>Clear search</button></div>`;
+}
+const isDefault = () => !state.q && state.sort === "menu" && state.category === "all";
+
+// ---------- Variant A: flat grid, filter toolbar ----------
+function renderA() {
+  const rows = filterMenu(state), p = paginate(rows, state.page); state.page = p.page;
+  const catOpts = `<option value="all">All categories</option>` + CATEGORIES.map(c =>
+    `<option value="${c.slug}" ${state.category===c.slug?"selected":""}>${c.name}</option>`).join("");
+  return {
+    mode: "flat grid", count: rows.length, page: p,
+    html: `
+    <h1 class="text-3xl font-bold mb-4">Menu</h1>
+    <div class="flex flex-col md:flex-row gap-2 bg-base-100 p-3 rounded-box shadow-sm mb-4">
+      <div class="flex-1">${searchBox()}</div>
+      <select class="select select-bordered select-sm" data-bind="category">${catOpts}</select>
+      ${sortSelect()}
+    </div>
+    <p class="text-sm opacity-70 mb-3">Showing ${p.slice.length ? (p.page-1)*PAGE_SIZE+1 : 0}–${(p.page-1)*PAGE_SIZE+p.slice.length} of ${rows.length} items</p>
+    ${rows.length ? `<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">${p.slice.map(i=>card(i)).join("")}</div>` : emptyState()}
+    ${pager(p)}`
+  };
+}
+
+// ---------- Variant B: sections by default, flat results when searching ----------
+function renderB() {
+  const rows = filterMenu(state);
+  const controls = `
+    <div class="flex flex-col md:flex-row gap-2 mb-4">
+      <div class="flex-1">${searchBox("Search drinks & treats…", "input input-bordered w-full")}</div>
+      ${sortSelect("select select-bordered")}
+    </div>`;
+  if (isDefault()) {
+    const nav = CATEGORIES.map(c => `<li><a href="#sec-${c.slug}">${c.name}</a></li>`).join("");
+    const sections = CATEGORIES.map(c => {
+      const items = rows.filter(i => i.cat === c.slug);
+      return `<section id="sec-${c.slug}" class="mb-8 scroll-mt-20">
+        <h2 class="text-2xl font-bold mb-3 border-b-2 border-primary inline-block pr-6">${c.name}</h2>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-4">${items.map(i=>card(i,false)).join("")}</div></section>`;
+    }).join("");
+    return {
+      mode: "SECTIONS (default view, no pagination)", count: rows.length, page: null,
+      html: `<h1 class="text-3xl font-bold mb-4">Menu</h1>${controls}
+      <div class="flex gap-6">
+        <aside class="hidden md:block w-44 shrink-0"><ul class="menu bg-base-100 rounded-box shadow-sm sticky top-20">
+          <li class="menu-title">Jump to</li>${nav}</ul></aside>
+        <div class="flex-1">${sections}</div>
+      </div>`
+    };
+  }
+  const p = paginate(rows, state.page); state.page = p.page;
+  const chips = [];
+  if (state.q) chips.push(`“${state.q}”`);
+  if (state.sort !== "menu") chips.push(SORTS[state.sort].label);
+  return {
+    mode: "FLAT RESULTS (search/sort active, paginated)", count: rows.length, page: p,
+    html: `<h1 class="text-3xl font-bold mb-4">Menu</h1>${controls}
+    <div class="flex items-center gap-2 mb-3 text-sm">
+      <span class="opacity-70">${rows.length} results for</span>
+      ${chips.map(c=>`<span class="badge badge-primary">${c}</span>`).join("")}
+      <button class="btn btn-link btn-xs" data-clear>← Back to full menu</button>
+    </div>
+    ${rows.length ? `<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">${p.slice.map(i=>card(i)).join("")}</div>` : emptyState()}
+    ${pager(p)}`
+  };
+}
+
+// ---------- Variant C: category tabs incl. "All", compact list rows ----------
+function renderC() {
+  const rows = filterMenu(state), p = paginate(rows, state.page); state.page = p.page;
+  const counts = { all: filterMenu({ ...state, category: "all" }).length };
+  CATEGORIES.forEach(c => counts[c.slug] = filterMenu({ ...state, category: c.slug }).length);
+  const tabs = [{ slug: "all", name: "All" }, ...CATEGORIES].map(c =>
+    `<a role="tab" class="tab whitespace-nowrap ${state.category===c.slug?"tab-active font-semibold":""}" data-tab="${c.slug}">
+      ${c.name} <span class="badge badge-sm ml-1">${counts[c.slug]}</span></a>`).join("");
+  const row = i => `<li class="flex items-center gap-3 p-3 bg-base-100 border-b border-base-200">
+      <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-pink-100 to-sky-100 grid place-items-center text-3xl shrink-0">${i.emoji}</div>
+      <div class="flex-1 min-w-0">
+        <div class="font-semibold">${i.name} ${state.category==="all"?`<span class="badge badge-ghost badge-xs align-middle">${catName(i.cat)}</span>`:""}</div>
+        <div class="text-xs opacity-70 truncate">${i.desc}</div>
+      </div>
+      <div class="text-right"><div class="font-bold text-sm">${money(i.price)}</div>
+        <button class="btn btn-circle btn-primary btn-sm mt-1" data-add>+</button></div></li>`;
+  return {
+    mode: `TABS — current tab: ${state.category}`, count: rows.length, page: p,
+    html: `
+    <div class="max-w-2xl mx-auto">
+      <div class="sticky top-16 z-10 bg-base-200 pt-2 pb-3">
+        <div class="flex gap-2 mb-3">${searchBox(`Search ${state.category==="all"?"all items":catName(state.category)}…`, "input input-bordered input-sm flex-1")}${sortSelect()}</div>
+        <div role="tablist" class="tabs tabs-boxed overflow-x-auto flex-nowrap bg-base-100">${tabs}</div>
+      </div>
+      ${rows.length ? `<ul class="rounded-box overflow-hidden shadow-sm">${p.slice.map(row).join("")}</ul>` : emptyState()}
+      ${pager(p)}
+    </div>`
+  };
+}
+
+// ---------- Variant D: C's tabs (with All + counts) over A's card grid ----------
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 opacity-60"><path fill-rule="evenodd" d="M9.965 11.026a5 5 0 1 1 1.06-1.06l2.755 2.754a.75.75 0 1 1-1.06 1.06l-2.755-2.754ZM10.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z" clip-rule="evenodd"/></svg>`;
+function compactSearch(widthCls) {
+  const ph = state.category === "all" ? "Search menu" : `Search ${catName(state.category)}`;
+  return `<label class="input input-bordered input-sm flex items-center gap-2 ${widthCls}">${ICON}
+    <input type="search" class="grow min-w-0" placeholder="${ph}" value="${state.q}" data-bind="q"></label>`;
+}
+function renderD(style) {
+  const rows = filterMenu(state), p = paginate(rows, state.page); state.page = p.page;
+  const counts = { all: filterMenu({ ...state, category: "all" }).length };
+  CATEGORIES.forEach(c => counts[c.slug] = filterMenu({ ...state, category: c.slug }).length);
+  const tabs = [{ slug: "all", name: "All" }, ...CATEGORIES].map(c =>
+    `<a role="tab" class="tab whitespace-nowrap ${state.category===c.slug?"tab-active font-semibold":""}" data-tab="${c.slug}">
+      ${c.name} <span class="badge badge-sm ml-1">${counts[c.slug]}</span></a>`).join("");
+  const tabBar = (extra="") => `<div role="tablist" class="tabs tabs-boxed overflow-x-auto flex-nowrap bg-base-100 ${extra}">${tabs}</div>`;
+  const label = state.category === "all" ? "All items" : catName(state.category);
+  const sortSm = sortSelect("select select-bordered select-sm w-auto");
+  let top;
+  if (style === 1) {
+    // Search + sort share the line with the "Menu" heading; tabs underneath.
+    top = `
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h1 class="text-3xl font-bold">Menu</h1>
+      <div class="flex gap-2 w-full sm:w-auto">${compactSearch("w-full sm:w-56")}${sortSm}</div>
+    </div>
+    <div class="sticky top-16 z-10 bg-base-200 py-2">${tabBar()}</div>`;
+  } else if (style === 2) {
+    // Tabs on the left, small search + sort tucked on the right of the same bar.
+    top = `
+    <h1 class="text-3xl font-bold mb-3">Menu</h1>
+    <div class="sticky top-16 z-10 bg-base-200 py-2">
+      <div class="flex flex-col lg:flex-row lg:items-center gap-2 bg-base-100 rounded-box p-1 shadow-sm">
+        ${tabBar("bg-transparent flex-1 min-w-0")}
+        <div class="flex gap-2 px-1 pb-1 lg:pb-0">${compactSearch("w-full lg:w-44")}${sortSm}</div>
+      </div>
+    </div>`;
+  } else {
+    // Just an icon button until clicked (stays open while there's a search term).
+    const open = searchOpen || state.q;
+    top = `
+    <h1 class="text-3xl font-bold mb-3">Menu</h1>
+    <div class="sticky top-16 z-10 bg-base-200 py-2">
+      <div class="flex items-center gap-2">
+        <div class="flex-1 min-w-0">${tabBar()}</div>
+        ${open ? compactSearch("w-40 sm:w-52") : `<button class="btn btn-sm btn-square btn-ghost bg-base-100" data-opensearch title="Search">${ICON}</button>`}
+        ${sortSm}
+      </div>
+    </div>`;
+  }
+  return {
+    mode: `TABS + GRID (search style ${style}) — current tab: ${state.category}`, count: rows.length, page: p,
+    html: `${top}
+    <p class="text-sm opacity-70 mb-3">${label} · showing ${p.slice.length ? (p.page-1)*PAGE_SIZE+1 : 0}–${(p.page-1)*PAGE_SIZE+p.slice.length} of ${rows.length}</p>
+    ${rows.length ? `<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">${p.slice.map(i=>card(i, state.category==="all")).join("")}</div>` : emptyState()}
+    ${pager(p)}`
+  };
+}
+
+// ---------- Render loop + state panel ----------
+function render() {
+  const v = VARIANTS[vi], out = v.render();
+  document.getElementById("app").innerHTML = out.html;
+  document.getElementById("variantLabel").textContent = `${v.key} · ${v.name}  (${vi+1}/${VARIANTS.length})`;
+  document.getElementById("cartBtn").textContent = `Cart (${cart})`;
+  const qs = new URLSearchParams();
+  if (state.q) qs.set("q", state.q);
+  if (state.category !== "all") qs.set("category", state.category);
+  if (state.sort !== "menu") qs.set("sort", state.sort);
+  if (out.page && out.page.page > 1) qs.set("page", out.page.page);
+  const hidden = ITEMS.filter(i=>i.soldOut).map(i=>i.name).join(", ");
+  document.getElementById("state").textContent =
+`STATE  variant=${v.key}  mode=${out.mode}
+URL    /menu/${qs.toString() ? "?" + qs : ""}
+form   q="${state.q}"  category=${state.category}  sort=${state.sort}  page=${out.page ? out.page.page + "/" + out.page.pages : "n/a (no pagination in this mode)"}
+result ${out.count} items match · page size ${PAGE_SIZE} · hidden as sold out: ${hidden}`;
+}
+
+function setVariant(n) {
+  vi = (n + VARIANTS.length) % VARIANTS.length;
+  try { localStorage.setItem("sd-menu-variant", vi); } catch (e) {}
+  render();
+}
+
+// Event delegation (stand-in for HTMX swapping the results block)
+const app = document.getElementById("app");
+app.addEventListener("input", e => {
+  const k = e.target.dataset.bind; if (!k) return;
+  state[k] = e.target.value; state.page = 1;
+  const pos = e.target.selectionStart;
+  render();
+  if (k === "q") { const el = app.querySelector('[data-bind="q"]'); el.focus(); try { el.setSelectionRange(pos,pos); } catch(_){} }
+});
+app.addEventListener("click", e => {
+  const t = e.target.closest("[data-page],[data-tab],[data-add],[data-clear],[data-opensearch]"); if (!t) return;
+  if (t.hasAttribute("data-opensearch")) { searchOpen = true; render(); app.querySelector('[data-bind="q"]').focus(); }
+  else if (t.dataset.page) { state.page = +t.dataset.page; render(); window.scrollTo({ top: 0 }); }
+  else if (t.dataset.tab) { state.category = t.dataset.tab; state.page = 1; render(); }
+  else if (t.hasAttribute("data-add")) { cart++; render(); }
+  else if (t.hasAttribute("data-clear")) { searchOpen = false; state ={ q: "", category: "all", sort: "menu", page: 1 }; render(); }
+});
+document.getElementById("prev").onclick = () => setVariant(vi - 1);
+document.getElementById("next").onclick = () => setVariant(vi + 1);
+document.addEventListener("keydown", e => {
+  if (["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (e.key === "ArrowLeft") setVariant(vi - 1);
+  if (e.key === "ArrowRight") setVariant(vi + 1);
+});
+render();
+</script>
+</body>
+</html>

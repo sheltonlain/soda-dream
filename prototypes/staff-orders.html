@@ -1,0 +1,493 @@
+<!doctype html>
+<!--
+  THROWAWAY PROTOTYPE — not production code.
+  Question: Which layout should the staff order screen use?
+    A  = one list with status tabs (same pattern as the customer menu, D1)
+    B  = live board (Placed / Preparing / Ready columns) + separate "Order history" list page
+    B2 = B + due-time colours/countdowns, "Upcoming" lane, Find-order box, ready-since timers,
+         order detail drawer with status timeline, Cancel-with-reason moved into the drawer
+    C  = plain table with dropdown filters and sortable column headers
+  DECISION (2026-11-30): B2. Live board (Placed/Preparing/Ready) with urgency colours + countdowns,
+    an "Upcoming" lane (placed orders with pickup > 30 min away), a Find-order box, ready-since timers,
+    a detail drawer (items, payments, OrderStatusChange timeline) shared with the history table, and
+    Cancel-with-required-reason inside the drawer only. Order history page carries search/sort/filter/pagination.
+    Why: the board matches how staff actually work a shift; the additions make urgency and counter lookups
+    obvious and keep the destructive action (cancel) away from the fast-click buttons.
+  Open directly in a browser. Switch variants with the bottom bar or ← / → keys.
+  Status buttons work (in memory only). "Simulate new online order" shows how polling + NEW badges feel.
+  The page re-renders every 15s like the HTMX poll (skipped while you're typing in a field).
+-->
+<html lang="en" data-theme="cupcake">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soda Dream — Staff orders prototype</title>
+<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.10"></script>
+</head>
+<body class="bg-base-200 min-h-screen pb-64">
+
+<div class="navbar bg-base-100 shadow-sm sticky top-0 z-20">
+  <div class="flex-1"><span class="text-xl font-bold text-primary px-2">🥤 Soda Dream <span class="badge badge-accent badge-sm align-middle">Staff</span></span></div>
+  <div class="flex-none gap-1">
+    <a class="btn btn-ghost btn-sm btn-active">Orders</a>
+    <a class="btn btn-ghost btn-sm">New in-store order</a>
+    <a class="btn btn-ghost btn-sm">Sold out</a>
+    <span class="text-sm opacity-70 px-2">Jordan (employee)</span>
+  </div>
+</div>
+
+<main id="app" class="max-w-7xl mx-auto px-4 py-6"></main>
+
+<div class="fixed bottom-12 left-0 right-0 z-30 pointer-events-none">
+  <div class="max-w-7xl mx-auto px-4">
+    <div class="pointer-events-auto bg-neutral text-neutral-content rounded-lg p-3 opacity-95 text-xs">
+      <div class="flex gap-2 mb-2">
+        <button id="simNew" class="btn btn-xs btn-accent">+ Simulate new online order</button>
+        <button id="reset" class="btn btn-xs">Reset data</button>
+      </div>
+      <pre id="state" class="overflow-x-auto"></pre>
+    </div>
+  </div>
+</div>
+
+<div style="position:fixed;bottom:0;left:0;right:0;z-index:40;background:#111;color:#fff;font:13px system-ui;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px">
+  <button id="prev" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">←</button>
+  <span id="variantLabel" style="min-width:380px;text-align:center"></span>
+  <button id="next" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">→</button>
+  <span style="opacity:.6">PROTOTYPE · ← / → to switch</span>
+</div>
+
+<script>
+// ---------- Fake data ----------
+const NAMES = ["Ana Lopez","Ben Carter","Chloe Nguyen","Diego Ramos","Emma Clark","Faith Moore","Gabe Turner","Hana Kim","Isaac Reed","Jade Patel","Kyle Brooks","Lily Evans","Mason Hill","Nora Price","Owen Ward","Paige Long","Quinn Ross","Riley Fox","Sam Diaz","Tess Bell"];
+const ITEMS = ["Dirty Dr Pepper 24oz","Coconut Cloud 32oz","Raspberry Dream 24oz","Pink Thunder 24oz","Mango Tango 16oz","Blue Lagoon 32oz","Pink Sugar Cookie","Pretzel Bites","Cookie 4-Pack","Cheesecake Cup","Cherry Limeade 24oz","Southern Belle 32oz"];
+const ADDINS = ["+ coconut cream","+ 2× vanilla","+ lime","+ extra ice","+ peach","",""];
+const STATUSES = ["placed","preparing","ready","picked_up","cancelled"];
+const LABEL = { placed:"Placed", preparing:"Preparing", ready:"Ready", picked_up:"Picked up", cancelled:"Cancelled" };
+const BADGE = { placed:"badge-info", preparing:"badge-warning", ready:"badge-success", picked_up:"badge-ghost", cancelled:"badge-error badge-outline" };
+const NEXT = { placed:["preparing","Start preparing →"], preparing:["ready","Mark ready →"], ready:["picked_up","Picked up ✓"] };
+const CANCEL_REASONS = ["Customer asked to cancel","Item ran out","Customer never picked up","Duplicate order","Other"];
+const NOW = new Date(); NOW.setSeconds(0,0);
+const MIN = 60000;
+let rnd = 7; const r = n => (rnd = (rnd * 9301 + 49297) % 233280, Math.floor(rnd / 233280 * n));
+let ORDERS, nextId, LOG;
+
+function makeOrder(id, { status, type, placedAgo, pickupOffset, day=0 }) {
+  const n = 1 + r(3), lines = [];
+  for (let i=0;i<n;i++) lines.push(ITEMS[r(ITEMS.length)] + " " + ADDINS[r(ADDINS.length)]);
+  const name = NAMES[r(NAMES.length)];
+  const walkInNoRewards = type === "in_store" && r(3) === 0;
+  const placed = new Date(NOW - placedAgo*MIN - day*86400000);
+  let pickup = null;
+  if (type === "online") { pickup = new Date(NOW.getTime() + pickupOffset*MIN - day*86400000); pickup.setMinutes(Math.round(pickup.getMinutes()/15)*15); }
+  const total = +(3 + r(1400)/100).toFixed(2);
+  const reward = type === "online" && r(4) === 0 ? { name: "Free 24oz drink", pts: 150 } : null;
+  // payments (mirrors Payment rows)
+  let payments;
+  if (type === "online") payments = r(3) === 0
+    ? [{ m: "Gift card ••4821", a: Math.min(10, total) }, ...(total > 10 ? [{ m: "Card (Stripe) ••4242", a: +(total-10).toFixed(2) }] : [])]
+    : [{ m: "Card (Stripe) ••4242", a: total }];
+  else payments = [{ m: r(2) ? "Cash" : "Card (store terminal)", a: total }];
+  // status timeline (mirrors OrderStatusChange rows)
+  const tl = [];
+  let t = placed.getTime();
+  const clamp = x => Math.min(x, Date.now());
+  if (type === "online") tl.push({ to: "placed", at: new Date(t), by: name });
+  const path = type === "online" ? ["preparing","ready","picked_up"] : ["preparing","ready","picked_up"];
+  const target = status === "cancelled" ? (type === "online" ? "placed" : "preparing") : status;
+  for (const s of path) {
+    if (type === "online" || s !== "preparing") t += (s === "preparing" ? 3 : s === "ready" ? 6 : 5) * MIN;
+    if (type === "online" && target === "placed") break;
+    tl.push({ to: s, at: new Date(clamp(t)), by: "Jordan" });
+    if (s === target) break;
+  }
+  if (status === "cancelled") tl.push({ to: "cancelled", at: new Date(clamp(t + 2*MIN)), by: "Jordan", reason: "Customer asked to cancel" });
+  return { id, status, type, name: walkInNoRewards ? "Walk-in" : name,
+    phone: walkInNoRewards ? "" : `806-555-${String(1000 + r(9000))}`,
+    lines, total, placed, pickup, reward, payments, tl };
+}
+function seed() {
+  rnd = 7; ORDERS = []; LOG = []; let id = 1040;
+  for (let i=0;i<14;i++) ORDERS.push(makeOrder(id++, { status: i%7===0?"cancelled":"picked_up", type: i%3?"online":"in_store", placedAgo: 600 - i*30, pickupOffset: -560 + i*30, day: 1 }));
+  for (let i=0;i<12;i++) ORDERS.push(makeOrder(id++, { status: i===5?"cancelled":"picked_up", type: i%3?"online":"in_store", placedAgo: 300 - i*18, pickupOffset: -270 + i*18 }));
+  const live = [["ready","online",40,-5],["ready","in_store",12,0],["preparing","online",30,10],["preparing","in_store",6,0],["preparing","online",25,15],
+                ["placed","online",20,8],["placed","online",9,22],["placed","online",3,45],["placed","online",1,60],["ready","online",35,0],["placed","online",15,-4],
+                ["placed","online",30,95],["placed","online",50,150]];
+  live.forEach(([s,t,a,p]) => ORDERS.push(makeOrder(id++, { status:s, type:t, placedAgo:a, pickupOffset:p })));
+  nextId = id;
+}
+seed();
+
+// ---------- Helpers ----------
+const fmtTime = d => d ? d.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }) : "—";
+const fmtDay = d => (NOW - d) > 20*3600000 ? "Yesterday" : "Today";
+const dur = m => m < 60 ? `${m} min` : `${Math.floor(m/60)}h ${m%60}m`;
+const ago = d => { const m = Math.round((Date.now() - d)/MIN); return m < 1 ? "just now" : `${dur(m)} ago`; };
+const isNew = o => o.status === "placed" && (Date.now() - o.placed) < 2*MIN;
+const sortKey = o => (o.pickup || o.placed).getTime();
+const ACTIVE = ["placed","preparing","ready"];
+const PAGE_SIZE = 8;
+const SORTS = { pickup: "Pickup time (soonest)", newest: "Newest placed", oldest: "Oldest placed", total: "Total (high → low)" };
+const matches = (o, q) => { if (!q) return true; const t = q.toLowerCase().replace(/^#/, ""); return o.name.toLowerCase().includes(t) || o.phone.includes(t) || String(o.id).includes(t); };
+
+function filterOrders({ q, status, type, day, sort }) {
+  let rows = ORDERS.slice();
+  if (status === "active") rows = rows.filter(o => ACTIVE.includes(o.status));
+  else if (status && status !== "all") rows = rows.filter(o => o.status === status);
+  if (type && type !== "all") rows = rows.filter(o => o.type === type);
+  if (day && day !== "all") rows = rows.filter(o => fmtDay(o.placed).toLowerCase() === day);
+  if (q) rows = rows.filter(o => matches(o, q));
+  const cmp = { pickup: (a,b) => sortKey(a)-sortKey(b), newest: (a,b) => b.placed-a.placed, oldest: (a,b) => a.placed-b.placed, total: (a,b) => b.total-a.total }[sort] || ((a,b)=>sortKey(a)-sortKey(b));
+  return rows.sort(cmp);
+}
+function paginate(rows, page) {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  page = Math.min(Math.max(1, page), pages);
+  return { page, pages, slice: rows.slice((page-1)*PAGE_SIZE, page*PAGE_SIZE) };
+}
+function pager(p) {
+  if (p.pages <= 1) return "";
+  let b = `<button class="join-item btn btn-sm" data-page="${p.page-1}" ${p.page===1?"disabled":""}>«</button>`;
+  for (let i=1;i<=p.pages;i++) b += `<button class="join-item btn btn-sm ${i===p.page?"btn-active btn-primary":""}" data-page="${i}">${i}</button>`;
+  b += `<button class="join-item btn btn-sm" data-page="${p.page+1}" ${p.page===p.pages?"disabled":""}>»</button>`;
+  return `<div class="flex justify-center mt-4"><div class="join">${b}</div></div>`;
+}
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4 opacity-60"><path fill-rule="evenodd" d="M9.965 11.026a5 5 0 1 1 1.06-1.06l2.755 2.754a.75.75 0 1 1-1.06 1.06l-2.755-2.754ZM10.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z" clip-rule="evenodd"/></svg>`;
+const searchBox = (val, w="w-full sm:w-60", bind="q", ph="Name, phone, or order #") => `<label class="input input-bordered input-sm flex items-center gap-2 ${w}">${ICON}<input type="search" class="grow min-w-0" placeholder="${ph}" value="${val}" data-bind="${bind}"></label>`;
+const sel = (bind, opts, val, cls="select select-bordered select-sm w-auto") => `<select class="${cls}" data-bind="${bind}">${Object.entries(opts).map(([k,v])=>`<option value="${k}" ${val===k?"selected":""}>${v}</option>`).join("")}</select>`;
+const typeBadge = o => o.type === "online" ? `<span class="badge badge-outline badge-sm">🌐 Online</span>` : `<span class="badge badge-outline badge-sm">🏪 In-store</span>`;
+const actionBtns = (o, size="btn-sm", withCancel=true) => {
+  if (!NEXT[o.status]) return "";
+  const [to, lbl] = NEXT[o.status];
+  return `<button class="btn btn-primary ${size}" data-move="${o.id}" data-to="${to}">${lbl}</button>
+          ${withCancel ? `<button class="btn btn-ghost ${size} text-error" data-cancel="${o.id}">Cancel</button>` : ""}`;
+};
+
+// B2: urgency + timers
+function urgency(o) {
+  const now = Date.now();
+  if (o.pickup) {
+    const m = Math.round((o.pickup - now)/MIN);
+    if (m < 0)   return { color: "var(--fallback-er,oklch(var(--er)))", text: `${-m} min late`, tone: "text-error font-bold" };
+    if (m <= 10) return { color: "var(--fallback-wa,oklch(var(--wa)))", text: `due in ${m} min`, tone: "text-warning font-semibold" };
+    return { color: "var(--fallback-b3,oklch(var(--b3)))", text: `due in ${dur(m)}`, tone: "opacity-60" };
+  }
+  const w = Math.round((now - o.placed)/MIN);   // walk-ins: how long they've been waiting
+  if (w > 10) return { color: "var(--fallback-er,oklch(var(--er)))", text: `waiting ${w} min`, tone: "text-error font-bold" };
+  if (w > 5)  return { color: "var(--fallback-wa,oklch(var(--wa)))", text: `waiting ${w} min`, tone: "text-warning font-semibold" };
+  return { color: "var(--fallback-b3,oklch(var(--b3)))", text: `waiting ${w} min`, tone: "opacity-60" };
+}
+const readyAt = o => (o.tl.slice().reverse().find(x => x.to === "ready") || {}).at;
+const UPCOMING_MIN = 30;
+const isUpcoming = o => o.status === "placed" && o.pickup && (o.pickup - Date.now()) > UPCOMING_MIN*MIN;
+
+// ---------- State ----------
+let st = { q:"", status:"active", type:"all", day:"all", sort:"pickup", page:1 };
+let bView = "board";
+let hst = { q:"", status:"all", type:"all", day:"all", sort:"newest", page:1 };
+let find = "", upcomingOpen = false, drawerId = null, cancelReason = "", cancelErr = "";
+const VARIANTS = [
+  { key:"A",  name:"One list with status tabs", render: renderA },
+  { key:"B",  name:"Live board + separate history page", render: () => renderB(false) },
+  { key:"B2", name:"B + urgency, Upcoming, Find, drawer", render: () => renderB(true) },
+  { key:"C",  name:"Plain table with dropdown filters", render: renderC },
+];
+let vi = 0;
+try { const s = localStorage.getItem("sd-staff-variant"); if (s !== null) vi = +s % VARIANTS.length; } catch (e) {}
+const isB = () => VARIANTS[vi].key.startsWith("B");
+const isB2 = () => VARIANTS[vi].key === "B2";
+
+// ---------- A ----------
+function renderA() {
+  const rows = filterOrders(st), p = paginate(rows, st.page); st.page = p.page;
+  const tabDefs = [["active","Active"],["placed","Placed"],["preparing","Preparing"],["ready","Ready"],["picked_up","Picked up"],["cancelled","Cancelled"],["all","All"]];
+  const tabs = tabDefs.map(([k,l]) => `<a role="tab" class="tab whitespace-nowrap ${st.status===k?"tab-active font-semibold":""}" data-tab="${k}">${l} <span class="badge badge-sm ml-1">${filterOrders({ ...st, status:k }).length}</span></a>`).join("");
+  const row = o => `
+    <li class="flex flex-col md:flex-row md:items-center gap-3 p-4 bg-base-100 border-b border-base-200 ${isNew(o)?"bg-yellow-50":""}">
+      <div class="w-24 shrink-0"><div class="text-lg font-bold">${o.pickup ? fmtTime(o.pickup) : "Walk-in"}</div><div class="text-xs opacity-60">${fmtDay(o.placed)} · #${o.id}</div></div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 flex-wrap"><span class="font-semibold">${o.name}</span>${o.phone?`<span class="text-xs opacity-60">${o.phone}</span>`:""}
+          ${typeBadge(o)} <span class="badge ${BADGE[o.status]} badge-sm">${LABEL[o.status]}</span>${isNew(o)?`<span class="badge badge-accent badge-sm animate-pulse">NEW</span>`:""}</div>
+        <div class="text-sm opacity-80 truncate">${o.lines.join(" · ")}</div>
+        <div class="text-xs opacity-50">placed ${ago(o.placed)} · $${o.total.toFixed(2)}</div>
+      </div>
+      <div class="flex gap-2 shrink-0">${actionBtns(o)}</div>
+    </li>`;
+  return {
+    info: `tab=${st.status}`, count: rows.length, page: p, url: urlFor("/staff/orders/", st, { status:"active", sort:"pickup" }),
+    html: `
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h1 class="text-3xl font-bold">Orders</h1>
+      <div class="flex flex-wrap gap-2 w-full sm:w-auto">${searchBox(st.q)}${sel("type", { all:"All types", online:"Online", in_store:"In-store" }, st.type)}${sel("sort", SORTS, st.sort)}</div>
+    </div>
+    <div class="sticky top-16 z-10 bg-base-200 py-2"><div role="tablist" class="tabs tabs-boxed overflow-x-auto flex-nowrap bg-base-100">${tabs}</div></div>
+    <p class="text-xs opacity-60 my-2">🔄 Auto-refreshes every 10s · ${rows.length} orders</p>
+    ${rows.length ? `<ul class="rounded-box overflow-hidden shadow-sm">${p.slice.map(row).join("")}</ul>` : `<div class="text-center py-12 opacity-60">No orders here 🎉</div>`}
+    ${pager(p)}`
+  };
+}
+
+// ---------- B and B2 ----------
+function renderB(enhanced) {
+  const subnav = `
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+      <h1 class="text-3xl font-bold">${bView==="board" ? "Live orders" : "Order history"}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        ${enhanced && bView==="board" ? searchBox(find, "w-56", "find", "Find order: name, phone, #") : ""}
+        <div role="tablist" class="tabs tabs-boxed bg-base-100">
+          <a role="tab" class="tab ${bView==="board"?"tab-active":""}" data-bview="board">📋 Live board</a>
+          <a role="tab" class="tab ${bView==="history"?"tab-active":""}" data-bview="history">🗂 Order history</a>
+        </div>
+      </div>
+    </div>`;
+  if (bView === "board") {
+    let live = filterOrders({ status:"active", sort:"pickup" });
+    const upcoming = enhanced ? live.filter(isUpcoming) : [];
+    if (enhanced) live = live.filter(o => !isUpcoming(o));
+    const nFound = enhanced && find ? [...live, ...upcoming].filter(o => matches(o, find)).length : 0;
+    const showUpcoming = upcomingOpen || (find && upcoming.some(o => matches(o, find)));
+    const dim = o => enhanced && find ? (matches(o, find) ? "ring-4 ring-primary" : "opacity-25") : "";
+
+    const cardB = o => `
+      <div class="card bg-base-100 border ${isNew(o)?"border-accent ring-2 ring-accent":"border-base-300"} shadow-sm">
+        <div class="card-body p-3 gap-1">
+          <div class="flex justify-between items-start"><div class="text-xl font-bold">${o.pickup ? fmtTime(o.pickup) : "Walk-in"}</div><div class="text-right text-xs opacity-60">#${o.id}<br>${ago(o.placed)}</div></div>
+          <div class="flex items-center gap-1 flex-wrap"><span class="font-semibold">${o.name}</span>${typeBadge(o)}${isNew(o)?`<span class="badge badge-accent badge-sm animate-pulse">NEW</span>`:""}</div>
+          <ul class="text-sm list-disc ml-4 opacity-80">${o.lines.map(l=>`<li>${l}</li>`).join("")}</ul>
+          <div class="flex gap-2 mt-2">${actionBtns(o, "btn-sm flex-1")}</div>
+        </div></div>`;
+
+    const cardB2 = o => {
+      const u = urgency(o), ra = readyAt(o);
+      const readyMin = ra ? Math.round((Date.now() - ra)/MIN) : 0;
+      const sub = o.status === "ready"
+        ? `<span class="${readyMin > 10 ? "text-error font-bold" : readyMin > 5 ? "text-warning font-semibold" : "opacity-60"}">⏱ Ready for ${dur(readyMin)}</span>`
+        : `<span class="${u.tone}">${u.text}</span>`;
+      return `
+      <div class="card bg-base-100 border border-base-300 shadow-sm cursor-pointer hover:shadow-md transition ${isNew(o)?"ring-2 ring-accent":""} ${dim(o)}"
+           style="border-left:6px solid ${o.status==="ready" ? (readyMin>10?"var(--fallback-er,oklch(var(--er)))":"var(--fallback-su,oklch(var(--su)))") : u.color}" data-open="${o.id}">
+        <div class="card-body p-3 gap-1">
+          <div class="flex justify-between items-start">
+            <div><div class="text-xl font-bold leading-tight">${o.pickup ? fmtTime(o.pickup) : "Walk-in"}</div><div class="text-xs">${sub}</div></div>
+            <div class="text-right text-xs opacity-60">#${o.id}${o.reward?`<br><span class="badge badge-secondary badge-xs">🎁 reward</span>`:""}</div>
+          </div>
+          <div class="flex items-center gap-1 flex-wrap"><span class="font-semibold">${o.name}</span>${typeBadge(o)}${isNew(o)?`<span class="badge badge-accent badge-sm animate-pulse">NEW</span>`:""}</div>
+          <ul class="text-sm list-disc ml-4 opacity-80">${o.lines.map(l=>`<li>${l}</li>`).join("")}</ul>
+          <div class="flex gap-2 mt-2">${actionBtns(o, "btn-sm flex-1", false)}</div>
+        </div></div>`;
+    };
+    const card = enhanced ? cardB2 : cardB;
+    const col = (s, title, tint) => {
+      const items = live.filter(o => o.status === s);
+      return `<div class="bg-base-100 rounded-box shadow-sm flex flex-col min-h-[300px]">
+        <div class="px-4 py-3 border-b ${tint} rounded-t-box font-bold flex justify-between">${title}<span class="badge">${items.length}</span></div>
+        <div class="p-3 flex flex-col gap-3">${items.map(card).join("") || `<div class="text-center text-sm opacity-50 py-8">Nothing here</div>`}</div></div>`;
+    };
+    const upcomingStrip = enhanced ? `
+      <div class="bg-base-100 rounded-box shadow-sm mb-4">
+        <button class="w-full flex items-center justify-between px-4 py-2 font-semibold" data-toggleup>
+          <span>🗓 Upcoming — pickup more than ${UPCOMING_MIN} min away <span class="badge ml-1">${upcoming.length}</span></span>
+          <span class="text-xs opacity-60">${showUpcoming ? "▲ hide" : "▼ show"}</span>
+        </button>
+        ${showUpcoming ? `<div class="flex flex-wrap gap-2 px-4 pb-3">${upcoming.map(o => `
+          <button class="btn btn-sm btn-outline normal-case ${dim(o)}" data-open="${o.id}">
+            <b>${fmtTime(o.pickup)}</b> · ${o.name} · ${o.lines.length} item${o.lines.length>1?"s":""} <span class="opacity-60">(${urgency(o).text})</span>
+          </button>`).join("") || `<span class="text-sm opacity-50">Nothing scheduled ahead</span>`}
+          <p class="w-full text-xs opacity-50">These move into Placed automatically when pickup is ${UPCOMING_MIN} min away (status is still "placed").</p></div>` : ""}
+      </div>` : "";
+    const findNote = enhanced && find ? `<div class="alert ${nFound ? "alert-info" : "alert-warning"} py-2 mb-3 text-sm">🔎 ${nFound} matching order${nFound===1?"":"s"} for “${find}” highlighted <button class="btn btn-xs" data-clearfind>Clear</button></div>` : "";
+    const legend = enhanced ? `<div class="flex flex-wrap gap-3 text-xs opacity-70 mb-2">
+        <span>🔄 Auto-refreshes every 10s</span>
+        <span><span class="inline-block w-3 h-3 rounded-sm align-middle" style="background:var(--fallback-b3,oklch(var(--b3)))"></span> due later</span>
+        <span><span class="inline-block w-3 h-3 rounded-sm align-middle" style="background:var(--fallback-wa,oklch(var(--wa)))"></span> due ≤ 10 min / waiting 5+ min</span>
+        <span><span class="inline-block w-3 h-3 rounded-sm align-middle" style="background:var(--fallback-er,oklch(var(--er)))"></span> late / waiting 10+ / ready 10+ min</span>
+        <span>Click a card for details & cancel</span></div>`
+      : `<p class="text-xs opacity-60 mb-2">🔄 Auto-refreshes every 10s · sorted by pickup time</p>`;
+    return {
+      info: `view=board${enhanced ? ` find="${find}" upcoming=${upcoming.length} drawer=${drawerId ?? "closed"}` : ""}`,
+      count: live.length, page: null, url: "/staff/board/",
+      html: `${subnav}${findNote}${upcomingStrip}${legend}
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          ${col("placed","🆕 Placed","bg-info/20")}${col("preparing","🧑‍🍳 Preparing","bg-warning/20")}${col("ready","✅ Ready for pickup","bg-success/20")}
+        </div>${enhanced ? drawer() : ""}`
+    };
+  }
+  const rows = filterOrders(hst), p = paginate(rows, hst.page); hst.page = p.page;
+  return {
+    info: `view=history drawer=${drawerId ?? "closed"}`, count: rows.length, page: p, url: urlFor("/staff/orders/history/", hst, { status:"all", sort:"newest" }),
+    html: `${subnav}
+      <div class="flex flex-wrap gap-2 bg-base-100 p-3 rounded-box shadow-sm mb-3">
+        ${searchBox(hst.q, "flex-1 min-w-[200px]")}
+        ${sel("status", { all:"All statuses", ...LABEL }, hst.status)}
+        ${sel("type", { all:"All types", online:"Online", in_store:"In-store" }, hst.type)}
+        ${sel("day", { all:"Any day", today:"Today", yesterday:"Yesterday" }, hst.day)}
+        ${sel("sort", SORTS, hst.sort)}
+      </div>
+      ${historyTable(p.slice, false, enhanced)}
+      <p class="text-xs opacity-60 mt-2">${rows.length} orders${enhanced ? " · click a row for details" : ""}</p>
+      ${pager(p)}${enhanced ? drawer() : ""}`
+  };
+}
+
+function drawer() {
+  if (drawerId == null) return "";
+  const o = ORDERS.find(x => x.id === drawerId); if (!o) return "";
+  const u = urgency(o);
+  const lines = o.lines.map((l, i) => {
+    const [item, ...rest] = l.split(" + "); const add = rest.length ? "+ " + rest.join(" + ") : "";
+    const isReward = o.reward && i === 0;
+    return `<li class="py-1"><div class="flex justify-between"><span class="font-medium">${item}${isReward?` <span class="badge badge-secondary badge-xs">🎁 ${o.reward.name} (−${o.reward.pts} pts)</span>`:""}</span></div>
+      ${add.trim() ? `<div class="text-xs opacity-70 ml-3">${add.trim()} ${isReward ? `<span class="text-success">(free)</span>` : ""}</div>` : ""}</li>`;
+  }).join("");
+  const timeline = o.tl.map(e => `<li class="flex gap-2 text-sm"><span class="w-16 opacity-60">${fmtTime(e.at)}</span>
+      <span class="badge ${BADGE[e.to]} badge-sm">${LABEL[e.to]}</span><span class="opacity-70">by ${e.by}</span>${e.reason?`<span class="italic opacity-70">— “${e.reason}”</span>`:""}</li>`).join("");
+  const canCancel = ACTIVE.includes(o.status);
+  return `
+  <div class="fixed inset-0 z-50 bg-black/30 flex justify-end" data-backdrop>
+    <aside class="w-full max-w-md bg-base-100 h-full overflow-y-auto p-5 shadow-xl">
+      <div class="flex justify-between items-start mb-3">
+        <div><div class="text-xs opacity-60">Order #${o.id} · ${typeBadge(o)}</div>
+          <h2 class="text-2xl font-bold">${o.name}</h2>
+          <div class="text-sm opacity-70">${o.phone ? "Rewards: " + o.phone : "No rewards account"}</div></div>
+        <button class="btn btn-sm btn-circle btn-ghost" data-close>✕</button>
+      </div>
+      <div class="flex items-center gap-2 mb-4">
+        <span class="badge ${BADGE[o.status]}">${LABEL[o.status]}</span>
+        <span class="text-sm">${o.pickup ? "Pickup " + fmtTime(o.pickup) : "Walk-in"} · <span class="${u.tone}">${ACTIVE.includes(o.status) ? u.text : ""}</span></span>
+      </div>
+      ${NEXT[o.status] ? `<div class="mb-4">${actionBtns(o, "btn-md w-full", false)}</div>` : ""}
+      <h3 class="font-bold text-sm uppercase opacity-60 mb-1">Items</h3>
+      <ul class="divide-y divide-base-200 mb-4">${lines}</ul>
+      <h3 class="font-bold text-sm uppercase opacity-60 mb-1">Payment</h3>
+      <ul class="text-sm mb-1">${o.payments.map(p => `<li class="flex justify-between"><span>${p.m}</span><span>$${p.a.toFixed(2)}</span></li>`).join("")}</ul>
+      <div class="flex justify-between font-bold border-t pt-1 mb-4"><span>Total</span><span>$${o.total.toFixed(2)}</span></div>
+      <h3 class="font-bold text-sm uppercase opacity-60 mb-1">Status timeline</h3>
+      <ul class="flex flex-col gap-1 mb-6">${timeline}</ul>
+      ${canCancel ? `
+      <div class="border border-error/40 rounded-box p-3">
+        <h3 class="font-bold text-error text-sm mb-2">Cancel this order</h3>
+        <select class="select select-bordered select-sm w-full mb-2" data-reason>
+          <option value="">Choose a reason…</option>${CANCEL_REASONS.map(r => `<option ${cancelReason===r?"selected":""}>${r}</option>`).join("")}
+        </select>
+        ${cancelErr ? `<p class="text-error text-xs mb-2">${cancelErr}</p>` : ""}
+        <p class="text-xs opacity-60 mb-2">Refunds points and gift card balance; card payments are refunded through Stripe.</p>
+        <button class="btn btn-error btn-sm btn-outline w-full" data-docancel="${o.id}">Cancel order</button>
+      </div>` : ""}
+    </aside>
+  </div>`;
+}
+
+function historyTable(rows, sortableHeaders, clickable=false) {
+  const th = (label, key) => sortableHeaders && key ? `<th><button class="link link-hover font-bold" data-sorthead="${key}">${label} ${st.sort===key?"▾":""}</button></th>` : `<th>${label}</th>`;
+  return `<div class="overflow-x-auto bg-base-100 rounded-box shadow-sm"><table class="table table-sm ${clickable?"table-zebra":""}">
+    <thead><tr>${th("#")}${th("Placed","newest")}${th("Pickup","pickup")}${th("Customer")}${th("Type")}${th("Items")}${th("Total","total")}${th("Status")}${sortableHeaders?th("Action"):""}</tr></thead>
+    <tbody>${rows.map(o => `<tr class="${isNew(o)?"bg-yellow-50":""} ${clickable?"hover cursor-pointer":""}" ${clickable?`data-open="${o.id}"`:""}>
+      <td>#${o.id}</td><td class="whitespace-nowrap">${fmtDay(o.placed)} ${fmtTime(o.placed)}</td><td>${o.pickup?fmtTime(o.pickup):"Walk-in"}</td>
+      <td class="whitespace-nowrap">${o.name}<div class="text-xs opacity-50">${o.phone}</div></td><td>${o.type==="online"?"Online":"In-store"}</td>
+      <td class="max-w-[220px] truncate">${o.lines.join(", ")}</td><td>$${o.total.toFixed(2)}</td>
+      <td><span class="badge ${BADGE[o.status]} badge-sm whitespace-nowrap">${LABEL[o.status]}</span></td>
+      ${sortableHeaders ? `<td>${NEXT[o.status] ? `<select class="select select-bordered select-xs" data-rowaction="${o.id}">
+          <option value="">Change…</option><option value="${NEXT[o.status][0]}">→ ${LABEL[NEXT[o.status][0]]}</option><option value="cancelled">Cancel order</option></select>` : ""}</td>` : ""}
+    </tr>`).join("") || `<tr><td colspan="9" class="text-center opacity-60 py-8">No matching orders</td></tr>`}</tbody></table></div>`;
+}
+
+// ---------- C ----------
+function renderC() {
+  const rows = filterOrders(st), p = paginate(rows, st.page); st.page = p.page;
+  return {
+    info: "plain table", count: rows.length, page: p, url: urlFor("/staff/orders/", st, { status:"active", sort:"pickup" }),
+    html: `
+    <h1 class="text-3xl font-bold mb-3">Orders</h1>
+    <div class="flex flex-wrap gap-2 bg-base-100 p-3 rounded-box shadow-sm mb-3 items-end">
+      <div class="form-control flex-1 min-w-[200px]"><span class="label-text text-xs mb-1">Search</span>${searchBox(st.q, "w-full")}</div>
+      <div class="form-control"><span class="label-text text-xs mb-1">Status</span>${sel("status", { active:"Active (placed/preparing/ready)", all:"All statuses", ...LABEL }, st.status)}</div>
+      <div class="form-control"><span class="label-text text-xs mb-1">Type</span>${sel("type", { all:"All", online:"Online", in_store:"In-store" }, st.type)}</div>
+      <div class="form-control"><span class="label-text text-xs mb-1">Day</span>${sel("day", { all:"Any", today:"Today", yesterday:"Yesterday" }, st.day)}</div>
+    </div>
+    <p class="text-xs opacity-60 mb-2">🔄 Auto-refreshes every 10s · click a column header to sort · ${rows.length} orders</p>
+    ${historyTable(p.slice, true)}
+    ${pager(p)}`
+  };
+}
+
+// ---------- Render + state panel ----------
+function urlFor(path, s, defaults) {
+  const qs = new URLSearchParams();
+  for (const k of ["q","status","type","day","sort"]) if (s[k] && s[k] !== (defaults[k] ?? "all")) qs.set(k, s[k]);
+  if (s.page > 1) qs.set("page", s.page);
+  return path + (qs.toString() ? "?" + qs : "");
+}
+function render() {
+  const v = VARIANTS[vi], out = v.render();
+  document.getElementById("app").innerHTML = out.html;
+  document.getElementById("variantLabel").textContent = `${v.key} · ${v.name}  (${vi+1}/${VARIANTS.length})`;
+  const counts = STATUSES.map(s => `${s}=${ORDERS.filter(o=>o.status===s).length}`).join(" ");
+  document.getElementById("state").textContent =
+`STATE  variant=${v.key}  ${out.info}
+URL    ${out.url}
+list   ${out.count} matching${out.page ? ` · page ${out.page.page}/${out.page.pages} (size ${PAGE_SIZE})` : ""}
+db     ${ORDERS.length} orders: ${counts}
+log    ${LOG.slice(-3).join("  |  ") || "(no status changes yet — try a button)"}`;
+}
+function setVariant(n) { vi = (n + VARIANTS.length) % VARIANTS.length; drawerId = null; try { localStorage.setItem("sd-staff-variant", vi); } catch (e) {} render(); }
+
+// order.change_status(new, by=user, reason=...) stand-in
+function changeStatus(id, to, reason=null, skipConfirm=false) {
+  const o = ORDERS.find(x => x.id === +id);
+  if (to === "cancelled" && !skipConfirm && !confirm(`Cancel order #${o.id} for ${o.name}? Points and gift card balance will be refunded.`)) return;
+  o.tl.push({ to, at: new Date(), by: "Jordan", ...(reason ? { reason } : {}) });
+  LOG.push(`#${o.id} ${o.status}→${to} by Jordan${reason ? ` (“${reason}”)` : ""}`);
+  o.status = to; render();
+}
+
+const app = document.getElementById("app");
+const curState = () => (isB() ? hst : st);
+app.addEventListener("input", e => {
+  const k = e.target.dataset.bind; if (!k) return;
+  if (k === "find") find = e.target.value;
+  else { const s = curState(); s[k] = e.target.value; s.page = 1; }
+  const pos = e.target.selectionStart; render();
+  if (k === "q" || k === "find") { const el = app.querySelector(`[data-bind="${k}"]`); el.focus(); try { el.setSelectionRange(pos,pos); } catch(_){} }
+});
+app.addEventListener("change", e => {
+  const id = e.target.dataset.rowaction; if (id && e.target.value) changeStatus(id, e.target.value);
+  if (e.target.hasAttribute("data-reason")) { cancelReason = e.target.value; cancelErr = ""; }
+});
+app.addEventListener("click", e => {
+  if (e.target.hasAttribute("data-backdrop")) { drawerId = null; render(); return; }
+  const t = e.target.closest("[data-page],[data-tab],[data-move],[data-cancel],[data-bview],[data-sorthead],[data-open],[data-close],[data-toggleup],[data-clearfind],[data-docancel]"); if (!t) return;
+  if (t.dataset.page) { curState().page = +t.dataset.page; render(); }
+  else if (t.dataset.tab) { st.status = t.dataset.tab; st.page = 1; render(); }
+  else if (t.dataset.move) changeStatus(t.dataset.move, t.dataset.to);
+  else if (t.dataset.cancel) changeStatus(t.dataset.cancel, "cancelled");
+  else if (t.dataset.bview) { bView = t.dataset.bview; drawerId = null; render(); }
+  else if (t.dataset.sorthead) { st.sort = t.dataset.sorthead; st.page = 1; render(); }
+  else if (t.dataset.open) { drawerId = +t.dataset.open; cancelReason = ""; cancelErr = ""; render(); }
+  else if (t.hasAttribute("data-close")) { drawerId = null; render(); }
+  else if (t.hasAttribute("data-toggleup")) { upcomingOpen = !upcomingOpen; render(); }
+  else if (t.hasAttribute("data-clearfind")) { find = ""; render(); }
+  else if (t.dataset.docancel) {
+    if (!cancelReason) { cancelErr = "A reason is required to cancel."; render(); return; }
+    changeStatus(t.dataset.docancel, "cancelled", cancelReason, true); cancelReason = "";
+  }
+});
+document.getElementById("simNew").onclick = () => {
+  const o = makeOrder(nextId++, { status:"placed", type:"online", placedAgo:0, pickupOffset: 15 + 15*r(4) });
+  o.placed = new Date(); o.tl[0].at = o.placed; ORDERS.push(o); LOG.push(`#${o.id} arrived (poll picked it up)`); render();
+};
+document.getElementById("reset").onclick = () => { seed(); drawerId = null; find = ""; render(); };
+document.getElementById("prev").onclick = () => setVariant(vi - 1);
+document.getElementById("next").onclick = () => setVariant(vi + 1);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && drawerId != null) { drawerId = null; render(); return; }
+  if (["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (e.key === "ArrowLeft") setVariant(vi - 1);
+  if (e.key === "ArrowRight") setVariant(vi + 1);
+});
+// Stand-in for the HTMX poll: re-render so countdowns tick; skipped while typing/choosing (like hx-trigger with a condition)
+setInterval(() => { if (!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) render(); }, 15000);
+render();
+</script>
+</body>
+</html>

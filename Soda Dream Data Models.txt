@@ -1,0 +1,1284 @@
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   ~\Desktop\cidm3312\soda-dream
+
+
+❯ /grill-me Based on the following information I have determined for the Soda   
+Dream web application, help me determine the data models, one-to-many, and      
+many-to-many relationships in my app:                                           
+                                                                                
+Problem and Users – Who will use the application? What problem will it solve?   
+Explain what users need to accomplish and how the application helps.            
+                                                                                
+The Soda Dream website is an online store where customers can order menu items  
+and customized orders from the Soda Dream shop and schedule them for pickup.    
+Staff and admin can also login to the online shop to manage menu items and      
+fulfill orders. This web app will give Soda Dream customers a convenient way to 
+skip the line by ordering their treats online and earn loyalty rewards. It      
+will also give staff an easy way to manage customer orders, update menu items,  
+and keep track of rewards accounts.                                             
+                                                                                
+                                                                                
+Core Workflows – Describe the main tasks users complete. For each workflow,     
+identify who performs it, the main actions, and the result. Identify the        
+business rules the application must enforce.                                    
+                                                                                
+Users:                                                                          
+employees, customers, admin                                                     
+                                                                                
+Workflows:                                                                      
+·       Place order – customer logs in, browses menu, adds menu items to cart,  
+selects desired pickup time, and checks out. Customers add card or gift card    
+information for payment. Customer completes checkout and is able to track their 
+order on the site.                                                              
+·       Fulfill order – employees receive order on website, prepare order, and  
+mark order as ready                                                             
+·       Rewards – customers earn points for their orders (per dollar amount     
+spent) and can redeem points for specified rewards items. Employees can add     
+customer rewards phone number to in-store orders so customers can still earn    
+rewards benefits.                                                               
+·       In-store ordering – employees can create orders from the web app        
+in-store to be fulfilled for walk in customers                                  
+·       Manage menu items – admin can update menu items, pricing, and photos to 
+easily keep menu up-to-date                                                     
+                                                                                
+Business rules:                                                                 
+·       Only logged-in customers can place online orders                        
+·       Sold-out items can’t be added to the cart                               
+·       Timeslots are available every 15-minutes during store hours             
+·       Each pickup slot has a maximum number of orders and will be removed     
+from customer view once full                                                    
+·       The order total is calculated based on item price, any add-ins, and     
+sales tax. Redeemed rewards and gift cards will be subtracted from the total    
+price.                                                                          
+·       Gift cards are automatically saved to customer accounts, and their      
+balance will be updated after each use                                          
+·       Gift cards don’t expire                                                 
+·       Once a gift card has been fully used, it is set to inactive and removed 
+from customer view                                                              
+·       Customers can only view their own account, rewards, and orders          
+·       Accounts and rewards are linked to unique phone numbers                 
+·       Customers can only redeem their own rewards points                      
+·       Employees and admin can redeem a customer’s rewards points for in-store 
+checkout                                                                        
+·       Rewards points are calculated based on 1 point per dollar spent         
+·       New points post to a customer’s account once their order has been       
+picked up                                                                       
+·       Customers cannot cancel an order once it has been placed                
+·       Only employees and admins can cancel an order                           
+·       Only employees and admins can change order status                       
+·       Order status flow is placed, preparing, ready, and picked up            
+·       In-store orders move straight to preparing to cut down on wait times    
+·       Only admins can edit and update menu items and prices                   
+·       Employees can mark menu items as sold out so they are not displayed to  
+customers                                                                       
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● There's no app code in the project yet, only skill files, so we'll work this
+  out from your description. I'll ask one question at a time and keep a running
+  list of decisions.
+
+  From your workflows, the likely data models (tables) are: User,
+  RewardsAccount, MenuItem, AddIn, Order, OrderItem, PickupSlot, GiftCard,
+  Payment, and RewardItem. We'll confirm, merge, or cut each one as we go.
+
+  ---
+
+  Question 1: How do we store the three kinds of users?
+
+  What this settles: Whether customers, employees, and admins share one table.
+  Almost every other model points back to "a user," so we need to settle this
+  first.
+
+  Options:
+
+  - A. One User table with a Role field (Customer, Employee, Admin). Everyone
+    logs in the same way, and the app checks the role to decide what each person
+    can do (for example, "only admins can edit menu items"). The cost: some
+    columns only matter for some roles, like rewards points, which only
+    customers have.
+  - B. Separate Customer, Employee, and Admin tables. Each table holds only the
+    fields that role needs. The cost: you'd build login three times, and an
+    Order would need different links depending on who created it. That's a lot
+    of extra work.
+  - C. One User table for login, plus a separate RewardsAccount table for 
+    customer-only data. Login and roles work the same way as in A. Customer data
+    like points and phone number goes in its own table.
+
+  My recommendation: A, plus a separate RewardsAccount (which is option C).
+  Three reasons:
+
+  1. If you're using ASP.NET Core Identity (common in a CIDM course), it's built
+     around one user table with roles.
+  2. Your rules say "Accounts and rewards are linked to unique phone numbers"
+     and that employees can add a rewards phone number to in-store orders. A
+     walk-in customer might have a rewards account but never log in online. A
+     separate RewardsAccount table lets that account exist with or without a
+     login.
+  3. Employees and admins never need a points balance, so their rows stay clean.
+
+  Under C, a User would have zero or one RewardsAccount, and each RewardsAccount
+  would have zero or one User. That's a one-to-one relationship, which we'll
+  pin down next.
+
+  Which do you choose: A, B, or C? Or do you want to know more before picking?
+
+✻ Churned for 14s · done 6:18 PM
+
+❯ C, one User table plus separate RewardsAccount. We will be using Python,      
+  Django, and uv for this project.                                              
+
+● Decision 1 is locked in: one User table plus a separate RewardsAccount, built
+  with Django.
+
+  A Django note, since this affects your models: create a custom user model
+  (class User(AbstractUser) in your own accounts app) before your very first 
+  migrate. Swapping user models after the first migration is very painful. Even
+  a custom model that adds nothing yet gives you room to add fields later. We'll
+  decide how to store roles in a later question.
+
+  ---
+
+  Question 2: Can a RewardsAccount exist without an online login?
+
+  What this settles: Whether the link between User and RewardsAccount is
+  required or optional, and which side of the relationship holds it.
+
+  Here's the situation. A walk-in customer at the counter says, "Put it under
+  806-555-1234." That person may never have made an account on the website.
+
+  Options:
+
+  - A. Rewards accounts always need a website login. The RewardsAccount has a
+    required OneToOneField(User). If a walk-in customer gives a phone number
+    that isn't registered, they earn no points until they sign up online. This
+    is simpler, but walk-ins lose points, which works against your goal that
+    customers "can still earn rewards benefits."
+  - B. Employees can create a rewards account with just a phone number, and the 
+    login is optional. The RewardsAccount has phone_number (unique) and an
+    optional OneToOneField(User, null=True, blank=True). When that person later
+    signs up online with the same phone number, the app attaches their new User
+    to the existing account, and their in-store points carry over. The cost: you
+    need a little code for "on sign-up, find a matching phone number and link
+    it."
+  - C. Put the phone number on User and skip RewardsAccount. This brings us back
+    to option A from Question 1, where walk-ins would need fake User rows. I'm
+    listing it only for completeness.
+
+  My recommendation: B. It's the only option that fully supports your in-store
+  rewards workflow, and it fits your rule that "accounts and rewards are linked
+  to unique phone numbers." In this design, the phone number is what identifies
+  a rewards account, not the login.
+
+  Relationship produced: User 1 ↔ 0..1 RewardsAccount. This is a one-to-one
+  relationship that's optional on both sides. Django stores it on RewardsAccount
+  as user = models.OneToOneField(User, null=True, blank=True, 
+  on_delete=models.SET_NULL).
+
+  Which do you choose: A or B?
+
+✻ Churned for 13s · done 6:20 PM
+
+❯ B, employees can create rewards accounts with phone numbers                   
+
+● Decision 2 is locked in: RewardsAccount has a unique phone_number and an
+  optional one-to-one link to User. Employees can create a rewards account at
+  the counter.
+
+  ---
+
+  Question 3: Which add-ins can go on which menu items?
+
+  What this settles: Your first possible many-to-many relationship, between
+  MenuItem and AddIn.
+
+  Your total-price rule mentions add-ins, so I'm assuming an AddIn table where
+  each add-in has a name and price (for example, "Coconut cream, +$0.75"). The
+  open question is whether every add-in is allowed on every item. A cookie
+  probably shouldn't offer a "vanilla syrup shot."
+
+  Options:
+
+  - A. Any add-in can go on any item. AddIn stands alone, with no link to
+    MenuItem. The order page shows the full add-in list for every item. This is
+    the simplest, but customers could order nonsense like "cookie + extra ice."
+  - B. Each menu item has its own list of allowed add-ins. This uses a
+    many-to-many relationship: MenuItem.allowed_add_ins = 
+    models.ManyToManyField(AddIn). One drink allows many add-ins, and one add-in
+    (like coconut cream) works on many drinks. Admins choose the allowed
+    add-ins when they edit an item. The cost: admins do a bit more setup, and
+    the edit form gets a checkbox list.
+  - C. Group add-ins into categories, and link categories to items. For example,
+    the "Syrups" and "Creams" categories would be allowed on drinks. This is
+    easier to maintain with dozens of add-ins, but it adds an extra table and is
+    more than a beginner project needs.
+
+  My recommendation: B. It prevents bad orders without much extra work, and
+  Django handles a plain ManyToManyField well, including in the admin site and
+  in forms. If your add-in list grows large, you can switch to C later.
+
+  Relationship produced: MenuItem ↔ AddIn (many-to-many). Django creates the
+  hidden join table for you.
+
+  Which do you choose: A, B, or C? Also, can an add-in itself be marked sold
+  out, like a menu item, or does sold-out only apply to menu items?
+
+✻ Worked for 11s · done 6:22 PM
+
+❯ I like C. And yes, individual add-ins can be marked sold-out.                 
+
+● Decision 3 is locked in: add-ins are grouped into categories, and each menu
+  item is linked to the categories it allows. Individual add-ins also get an
+  is_sold_out flag.
+
+  Here's how that looks so far:
+
+  AddInCategory   (name: "Syrups", "Creams", "Toppings", ...)
+  AddIn           (name, price, is_sold_out, category → AddInCategory)
+  MenuItem        (..., allowed_categories ↔ AddInCategory)
+
+  That means MenuItem ↔ AddInCategory is a many-to-many relationship. One drink
+  allows Syrups and Creams, and the Syrups category is allowed on many drinks.
+
+  ---
+
+  Question 4: Can one add-in belong to more than one category?
+
+  What this settles: Whether AddIn → AddInCategory is a one-to-many or a
+  many-to-many relationship.
+
+  Options:
+
+  - A. Each add-in belongs to exactly one category. AddIn.category = 
+    models.ForeignKey(AddInCategory, on_delete=models.PROTECT). One category has
+    many add-ins, and each add-in has one category. This is simple, and it
+    works cleanly for grouping add-ins on the order page. The trade-off: if
+    "Whipped cream" should show up under both "Creams" and "Toppings," you'd
+    need two separate AddIn rows, which means two sold-out switches.
+  - B. An add-in can belong to several categories. AddIn.categories = 
+    models.ManyToManyField(AddInCategory). One "Whipped cream" row can appear in
+    many categories and has a single sold-out switch. The cost: the order page
+    has to handle an add-in showing up twice, and the data is a little harder to
+    reason about.
+
+  My recommendation: A. Most shops give each add-in one obvious home. A
+  one-to-many relationship is the easiest kind to build and display, and PROTECT
+  stops an admin from accidentally deleting a category that still has add-ins
+  in it.
+
+  Which do you choose: A or B?
+
+✻ Worked for 10s · done 6:23 PM
+
+❯ A, each add-in belongs to one category                                        
+
+● Decision 4 is locked in: AddIn.category is a ForeignKey to AddInCategory, a
+  one-to-many relationship (one category has many add-ins).
+
+  ---
+
+  Question 5: How does an order record which add-ins a customer picked?
+
+  What this settles: The link between what was ordered and the add-ins on it.
+  This is your most important many-to-many relationship, and it affects how
+  totals are calculated.
+
+  First, some structure I'm assuming. Tell me if any of it is wrong:
+
+  - Order: one checkout, with status, pickup slot, customer, and totals.
+  - OrderItem: one line on that order, such as "1× Dirty Dr Pepper." It has a
+    ForeignKey to Order and to MenuItem. So Order → OrderItem is one-to-many,
+    and so is MenuItem → OrderItem.
+
+  The question is how an OrderItem connects to its add-ins.
+
+  Options:
+
+  - A. A plain many-to-many: OrderItem.add_ins = ManyToManyField(AddIn). This is
+    the simplest option. The trade-off: it can't store a quantity (like "2
+    pumps of vanilla") or the price at the time of the order. If an admin raises
+    coconut cream from $0.75 to $1.00 next month, every old order's total would
+    quietly change when it's recalculated.
+  - B. A many-to-many with a "through" model, OrderItemAddIn. This is a join
+    table you write yourself, with the fields order_item → OrderItem, add_in → 
+    AddIn, quantity, and price_at_purchase. It's a few more lines of code, but
+    your order history stays accurate even after prices change.
+  - C. Copy add-in names and prices into a text or JSON field on OrderItem. This
+    captures what was ordered exactly, but you can't query it. For example, you
+    couldn't ask "how many coconut creams did we sell this week?"
+
+  My recommendation: B. Your rule says "the order total is calculated based on
+  item price, any add-ins, and sales tax," and those amounts have to stay
+  correct even after admins change prices. For the same reason, I'd also put
+  unit_price_at_purchase on OrderItem itself to snapshot the menu item's price.
+  A through model is the standard Django way to add data to a many-to-many
+  relationship.
+
+  Relationship produced: OrderItem ↔ AddIn (many-to-many through
+  OrderItemAddIn). Under the hood, that's two one-to-many relationships:
+  OrderItem → OrderItemAddIn ← AddIn.
+
+  Which do you choose: A, B, or C? Do you also want customers to be able to
+  order more than one of the same add-in, like extra pumps? If not, we can drop
+  the quantity field.
+
+✻ Cooked for 12s · done 6:25 PM
+
+❯ B, and yes, customers can order extra add-ins. Can we also make it so that    
+  the add-in information shows as small text at checkout?                       
+
+● Decision 5 is locked in: OrderItemAddIn is a through model with quantity and
+  price_at_purchase, and OrderItem also stores unit_price_at_purchase.
+
+  About the small add-in text at checkout: yes, and the data model already
+  supports it. Setting related_name="add_ins" on the ForeignKey from
+  OrderItemAddIn to OrderItem lets a template loop over them:
+
+  {{ item.menu_item.name }} — ${{ item.line_total }}
+  {% for a in item.add_ins.all %}
+    <small>+ {{ a.quantity }}× {{ a.add_in.name }} (${{ a.price_at_purchase
+  }})</small>
+  {% endfor %}
+
+  The rest is CSS. One small addition I'd make is a name_at_purchase field. Then
+  if an admin renames "Coconut cream" to "Coco cream," old receipts still show
+  what the customer actually saw.
+
+  There's a catch, though. At checkout, the order doesn't exist yet. It's still 
+  a cart. So where do those cart items and add-ins live before checkout? That's
+  the next question.
+
+  ---
+
+  Question 6: Where is the cart stored?
+
+  What this settles: Whether you need Cart and CartItem tables, or whether the
+  cart is temporary data that only becomes an Order at checkout.
+
+  Options:
+
+  - A. Store the cart in the Django session. The cart is a dictionary saved in
+    the user's session (request.session["cart"]), with no database tables. At
+    checkout, you read it and create the Order, OrderItem, and OrderItemAddIn
+    rows. This is the simplest option, but the cart disappears if the customer
+    switches devices, and the session code is a different shape from your order
+    models.
+  - B. Store an Order with status "cart" in the database. The cart is an Order
+    that hasn't been placed yet. It uses the same OrderItem and OrderItemAddIn
+    models, so the checkout template above works unchanged for both the cart and
+    the receipt. Checking out just changes the status from cart to placed. The
+    cost: you need to filter out cart-status orders everywhere staff look at
+    orders, and abandoned carts pile up in the database.
+  - C. Separate Cart, CartItem, and CartItemAddIn tables. This keeps carts
+    cleanly apart from real orders, but it nearly duplicates your order models,
+    which means more code and more migrations.
+
+  My recommendation: B. You only build one set of line-item models, and the
+  small add-in text works identically on the cart, checkout, and order-tracking
+  pages. The "hide carts from staff" problem is solved with one line on a custom
+  manager (for example, Order.placed_orders). Since only logged-in customers
+  can order online, each customer has at most one cart-status order at a time,
+  which a database constraint can enforce.
+
+  This choice also adds cart at the front of your status flow: cart → placed →
+  preparing → ready → picked up, plus cancelled.
+
+  Which do you choose: A, B, or C?
+
+✻ Cooked for 12s · done 6:28 PM
+
+❯ B, store the cart as an Order with cart status                                
+
+● Decision 6 is locked in: a cart is an Order with status cart, and each
+  customer can have at most one at a time.
+
+  ---
+
+  Question 7: How does an Order link to the people involved?
+
+  What this settles: The ForeignKeys on Order that point to User and
+  RewardsAccount. These links power three of your rules: "customers can only
+  view their own orders," "employees can add a rewards phone number to in-store
+  orders," and "new points post once the order is picked up."
+
+  Two kinds of orders exist:
+  - Online: a customer builds the cart and checks out.
+  - In-store: an employee rings up a walk-in, who may or may not give a phone
+    number.
+
+  Options:
+
+  - A. A single customer = ForeignKey(User), left blank for in-store orders.
+    This is simple, but you lose track of which employee rang up an in-store
+    order, and points have no clear destination when a walk-in gives a phone
+    number.
+  - B. Two links: placed_by = ForeignKey(User) and rewards_account = 
+    ForeignKey(RewardsAccount, null=True), plus an order_type field (online or 
+    in_store).
+    - For online orders, placed_by is the customer, and rewards_account is
+      filled in automatically from their linked account.
+    - For in-store orders, placed_by is the employee, and rewards_account is
+      whatever account the phone number lookup finds, or left blank.
+    - Points always go to rewards_account. A customer's order history shows
+      orders where rewards_account is theirs, so their in-store orders show up 
+      too.
+    - The cost: one more field to understand.
+  - C. B, plus separate cancelled_by and status_changed_by ForeignKeys to User.
+    This records which employee changed or cancelled each order, which is useful
+    for accountability. The trade-off is more ForeignKeys to the same table. A
+    cleaner version of this is a separate OrderStatusChange history table, which
+    we could discuss next.
+
+  My recommendation: B. It handles both order types with one consistent rule
+  ("points go to rewards_account"), and it gives customers a complete order
+  history. A Django detail: if two ForeignKeys point at User, each needs its own
+  related_name. Since rewards_account points to RewardsAccount rather than
+  User, placed_by only needs one, like related_name="orders_placed".
+
+  Relationships produced:
+  - User 1 → * Order (via placed_by): one-to-many.
+  - RewardsAccount 1 → * Order: one-to-many (optional).
+
+  A related question: should signing up online require a phone number, so that
+  every customer automatically gets a RewardsAccount? That keeps rule B simple,
+  because every online order then has a rewards account.
+
+  Which do you choose: A, B, or C? And should a phone number be required at 
+  signup?
+
+✻ Crunched for 16s · done 6:30 PM
+
+❯ B, and yes, require a phone number at signup                                  
+
+● Decision 7 is locked in: Order has placed_by → User, rewards_account → 
+  RewardsAccount (optional), and an order_type field. A phone number is required
+  at signup, which automatically creates or links a RewardsAccount. If an
+  employee already created an account with that number, the new customer is
+  attached to it and keeps their points.
+
+  ---
+
+  Question 8: Do we keep a history of status changes?
+
+  What this settles: Whether Order → status history is a separate one-to-many
+  table, or the order only stores its current status.
+
+  Your status flow is now cart → placed → preparing → ready → picked up, plus
+  cancelled. Online orders go through placed. In-store orders jump straight to
+  preparing. Only staff can change status or cancel.
+
+  Options:
+
+  - A. Only a status field on Order, plus a few timestamps (placed_at, ready_at,
+    picked_up_at, cancelled_at). This is the simplest option and enough for a
+    "your order is ready" tracking page. The trade-off: you can't tell which 
+    employee cancelled an order or moved it along.
+  - B. A status field on Order plus an OrderStatusChange table with the fields
+    order → Order, from_status, to_status, changed_by → User, and changed_at.
+    Every change adds a row. This gives you a full timeline on the tracking page
+    ("Placed 2:01, Preparing 2:04, Ready 2:09") and accountability for
+    cancellations. The cost: one more model, and every status change has to go
+    through a helper method so the history row is always saved. That method is
+    also a good place to enforce your rules about allowed transitions.
+  - C. B without the status field on Order, where the current status is the 
+    latest history row. There's no duplicated data, but every order list needs a
+    more complicated query. That's painful for a beginner.
+
+  My recommendation: B. Building one order.change_status(new_status, user)
+  method gives you one place to enforce "only staff," "no going backwards," and
+  "post points when picked up," and it records who did each step. Keeping status
+  on Order as well keeps your queries simple.
+
+  Relationships produced:
+  - Order 1 → * OrderStatusChange: one-to-many.
+  - User 1 → * OrderStatusChange (via changed_by): one-to-many.
+
+  Which do you choose: A, B, or C?
+
+✻ Sautéed for 11s · done 6:33 PM
+
+❯ B, keep a status history table                                                
+
+● Decision 8 is locked in: Order.status stores the current status, and every
+  change adds an OrderStatusChange row (order, from_status, to_status,
+  changed_by, changed_at) through one change_status() method.
+
+  ---
+
+  Question 9: How are pickup time slots stored?
+
+  What this settles: Whether PickupSlot is a real table that orders point to, or
+  whether available slots are calculated from store hours.
+
+  Your rules: slots every 15 minutes during store hours, a maximum number of
+  orders per slot, and full slots hidden from customers. In-store orders have no
+  pickup slot.
+
+  Options:
+
+  - A. A PickupSlot table with pre-made rows (start_time, max_orders), with
+    Order.pickup_slot = ForeignKey(PickupSlot, null=True). That's one-to-many:
+    one slot has many orders. A slot counts as full when its number of active
+    orders reaches max_orders. This makes the relationship clear, and admins can
+    set a different capacity per slot (for example, fewer orders during the
+    lunch rush). The cost: something has to create the rows for every day, such
+    as a management command run daily or a "generate next week" button for
+    admins. If that's forgotten, customers see no slots.
+  - B. A StoreHours table and a calculated slot list. StoreHours has
+    day_of_week, open_time, close_time, and max_orders_per_slot. Order stores a
+    plain pickup_time field. At checkout, the app builds the 15-minute times
+    from today's hours and hides any time where the count of active orders is at
+    the limit. Nothing needs generating, and changing hours is one edit. The
+    trade-off: every slot on a given day has the same capacity, and "slot" isn't
+    a model you can point to.
+  - C. Both: StoreHours creates PickupSlot rows automatically. This is the most
+    flexible option, and the most code.
+
+  My recommendation: B. It's the least work to build and run, and nothing breaks
+  if someone forgets a daily task. Your rules don't call for per-slot capacity,
+  and if you need it later you can move to C. Two details:
+  - Count only orders with status placed, preparing, or ready toward a slot.
+    Cart and cancelled orders shouldn't take up space.
+  - When two customers try to grab the last space at the same moment, re-check
+    capacity inside a database transaction during checkout.
+
+  Relationships produced: for B, none: StoreHours stands alone and
+  Order.pickup_time is a regular field. For A, PickupSlot 1 → * Order.
+
+  Which do you choose: A, B, or C?
+
+✻ Brewed for 13s · done 6:34 PM
+
+❯ I like your recommendation, but is there a way we can also allow an admin to  
+  change slot availability as well? This would be useful if orders needed to be 
+  turned off for some reason, if the restaraunt was unexpectedly busy, or if    
+  business hours were extended or closed early for special events               
+
+● Yes, we can. Your three cases (pausing orders, a busy rush, special hours) can
+  all be handled by one extra table that sits on top of the regular weekly
+  hours.
+
+  Proposed addition: SlotOverride
+
+  ┌────────────────────┬────────────────────────────────────────────────────┐
+  │       Field        │                      Meaning                       │
+  ├────────────────────┼────────────────────────────────────────────────────┤
+  │ date               │ The day it applies to                              │
+  ├────────────────────┼────────────────────────────────────────────────────┤
+  │ start_time,        │ The window it covers                               │
+  │ end_time           │                                                    │
+  ├────────────────────┼────────────────────────────────────────────────────┤
+  │ max_orders         │ The capacity for slots in this window. 0 = no      │
+  │                    │ online orders.                                     │
+  ├────────────────────┼────────────────────────────────────────────────────┤
+  │ reason             │ For example, "Unexpected rush" or "Late-night      │
+  │                    │ event"                                             │
+  ├────────────────────┼────────────────────────────────────────────────────┤
+  │ created_by → User  │ The admin who set it                               │
+  └────────────────────┴────────────────────────────────────────────────────┘
+
+  How the app builds the slot list for a day:
+  1. Start with the 15-minute slots from StoreHours for that weekday.
+  2. Add any slots covered by an override window, even outside normal hours.
+     This is what extends hours.
+  3. For each slot inside an override window, use the override's max_orders
+     instead of the normal capacity.
+  4. Hide slots that are full, or where max_orders = 0.
+
+  Your cases:
+
+  ┌────────────────────────────┬────────────────────────────────────────────┐
+  │         Situation          │           What the admin creates           │
+  ├────────────────────────────┼────────────────────────────────────────────┤
+  │ Turn online orders off for │ today, now → closing, max_orders = 0 (a    │
+  │  the rest of today         │ "Pause online orders" button can create    │
+  │                            │ this)                                      │
+  ├────────────────────────────┼────────────────────────────────────────────┤
+  │ Unexpectedly busy 2–4 pm   │ today, 2:00–4:00, max_orders = 2           │
+  ├────────────────────────────┼────────────────────────────────────────────┤
+  │ Close early at 6 for an    │ that date, 6:00 → normal close, max_orders │
+  │ event                      │  = 0                                       │
+  ├────────────────────────────┼────────────────────────────────────────────┤
+  │ Open late until 11 pm for  │ that date, normal close → 11:00,           │
+  │ an event                   │ max_orders = 5                             │
+  ├────────────────────────────┼────────────────────────────────────────────┤
+  │ Closed for a holiday       │ that date, open → close, max_orders = 0    │
+  └────────────────────────────┴────────────────────────────────────────────┘
+
+  What this trades away: a little more logic in the "build slots" function, and
+  you need to decide what happens if two overrides overlap. The simplest rule is
+  that the newest one wins, or you can block overlaps when an admin saves one.
+  Admins create and delete overrides; they never edit the weekly StoreHours just
+  for a one-off.
+
+  One business question this raises: if an admin sets a slot's capacity to 0 or
+  lower after customers already booked it, those orders stay. The override only
+  stops new bookings, and staff can cancel orders by hand if needed. I'd
+  recommend that behavior.
+
+  Relationships produced:
+  - User 1 → * SlotOverride (via created_by): one-to-many.
+  - StoreHours and SlotOverride don't link to Order. Order.pickup_time is a
+    plain field that's checked against them.
+
+  Does this design work for you? And for overlapping overrides, do you prefer
+  newest wins or block overlaps when saving? I'd lean toward blocking overlaps,
+  because it's easier to understand.
+
+✻ Worked for 17s · done 6:38 PM
+
+❯ Yes, this works. Let's block overlaps                                         
+
+● Decision 9 is locked in:
+  - StoreHours holds the weekly defaults.
+  - SlotOverride holds date and time windows with max_orders (0 = off), a
+    reason, and created_by → User. Overlapping overrides are blocked when an
+    admin saves one.
+  - Existing bookings are kept when an override is added.
+  - Pickup slots are calculated, and Order.pickup_time is a plain field.
+
+  ---
+
+  Question 10: How is an order paid for?
+
+  What this settles: How Order connects to its payments. Your rules allow split 
+  payments: rewards come off the total, then a gift card, then a card covers the
+  rest.
+
+  First, an important safety point: never store real card numbers in your
+  database. Storing them puts you under strict PCI security rules. For a class
+  project, either use Stripe in test mode and save only Stripe's payment ID plus
+  the last 4 digits, or simulate card payments with a fake "approved" result.
+  Either way, the data model below is the same.
+
+  Options:
+
+  - A. Payment fields directly on Order: gift_card → GiftCard (null),
+    gift_card_amount, card_amount, card_last4. This is simple, but an order is
+    limited to one gift card, and adding another payment method later means
+    changing the Order table.
+  - B. A Payment table: Order 1 → * Payment. Each row has order, method (card,
+    gift_card, or cash for in-store), amount, gift_card → GiftCard (null),
+    card_last4, processor_id, and created_at. A checkout using a gift card and a
+    card creates two rows. The rule "payments must add up to the order total"
+    is checked in one place. The cost: one more model.
+  - C. B, plus a GiftCardTransaction history that records every load and use
+    with the balance before and after. This gives a full audit trail for gift
+    card balances. We'll cover gift cards in the next question.
+
+  My recommendation: B. Split tender is built into your rules, and a Payment
+  table handles it cleanly. Cash also fits naturally for in-store orders. Two
+  more details:
+  - Rewards aren't a Payment. They're a discount (a free reward item or money
+    off), so they go on Order or OrderItem. We'll design that when we get to
+    rewards.
+  - Snapshot the totals on Order: subtotal, discount_total, tax, and total, so
+    receipts never change after the order is placed. This is the same idea as
+    the price snapshots.
+
+  Relationships produced:
+  - Order 1 → * Payment: one-to-many.
+  - GiftCard 1 → * Payment: one-to-many (one gift card can pay for many orders
+    over time).
+
+  Which do you choose: A, B, or C? And will card payments be Stripe test mode or
+  simulated?
+
+✻ Baked for 13s · done 6:40 PM
+
+❯ C, with Stripe test mode for card payments                                    
+
+● Decision 10 is locked in:
+  - Payment rows (card, gift_card, or cash) belong to Order.
+  - GiftCardTransaction records every load and use with the balance before and
+    after.
+  - Cards are charged through Stripe test mode, and only Stripe's ID and the
+    last 4 digits are stored.
+  - Order stores snapshots of subtotal, discount_total, tax, and total.
+
+  ---
+
+  Question 11: Who owns a gift card, and how does it get saved to an account?
+
+  What this settles: The owner ForeignKey on GiftCard, and the rules for
+  claiming one.
+
+  Here's what I'm assuming. A gift card has a unique code, a balance, and
+  is_active. It's set to inactive at a $0 balance, and it never expires.
+  Customers get one somewhere (bought in-store, received as a gift) and enter
+  the code online, and the app saves it to their account.
+
+  Options:
+
+  - A. GiftCard.owner = ForeignKey(User, null=True). The card belongs to the
+    online login that claimed it. This is simple, but a walk-in who only has a
+    phone-number rewards account can't keep a gift card on file, and employees
+    at the counter can't look it up by phone number.
+  - B. GiftCard.owner = ForeignKey(RewardsAccount, null=True). The card belongs
+    to the phone-number account. Online customers see it through their linked
+    account, employees can find it at the counter by phone number, and it
+    carries over when a walk-in later signs up online. This is consistent with
+    your decision that the phone number identifies a customer. The cost: one
+    extra step (user.rewardsaccount.gift_cards) when finding a user's cards.
+  - C. Shared gift cards, where many accounts can use one card (many-to-many).
+    This would support something like family sharing, but it adds complexity
+    your rules don't ask for, and it makes "customers only see their own" harder
+    to enforce.
+
+  My recommendation: B. It follows the same pattern as orders and points:
+  everything customer-related hangs off RewardsAccount. That makes privacy
+  simple, because a customer sees what belongs to their rewards account and
+  nothing else. Claim rules that go with it:
+  - A card with no owner can be claimed by entering its code.
+  - A card that already has an owner can't be claimed by anyone else. This stops
+    someone from taking over a card after seeing its code.
+  - Unclaimed cards can still be used at the counter by code, like cash.
+
+  Relationship produced: RewardsAccount 1 → * GiftCard: one-to-many (optional,
+  since an unclaimed card has no owner).
+
+  Which do you choose: A, B, or C? Two follow-ups:
+  1. Can gift cards be reloaded? If so, a $0 card would become active again when
+     money is added.
+  2. Can customers buy gift cards on the website, or are they only sold in-store
+     and issued by staff?
+
+✻ Crunched for 14s · done 6:43 PM
+
+❯ B, reloadable. How hard would it be to add an option for customers to         
+  purchase a gift card online? And if we chose in store for now, could we add   
+  online later?                                                                 
+● Decision 11 is locked in: GiftCard.owner → RewardsAccount (optional), cards
+  are reloadable, a card already claimed by one account can't be claimed by
+  another, and unclaimed cards still work by code at the counter.
+
+  Selling gift cards online: how hard, and can it wait?
+
+  Difficulty: moderate. It's a smaller workflow alongside checkout. The new work
+  would be:
+  - A purchase page (amount, and optionally a recipient's email) that charges
+    through Stripe.
+  - On successful payment, generate a unique code and create the GiftCard. Add a
+    GiftCardTransaction of type purchase. Either save the card to the buyer's
+    account or email the code to the recipient (which means setting up email
+    sending).
+  - New rules to enforce:
+    - No paying for a gift card with another gift card.
+    - No points earned on gift card purchases, or customers would earn points
+      twice: once buying the card and again spending it.
+    - No sales tax on gift card purchases.
+    - No pickup time.
+
+  Can it be added later? Yes, easily, if we prepare two small things now:
+  1. Give GiftCardTransaction a type field (issue, reload, redeem, purchase) and
+     an optional payment → Payment. Then an online purchase later is just a new
+     type of transaction.
+  2. Don't force every Payment to belong to a food order. Make Payment.order
+     optional, and later add an optional Payment.gift_card_purchase. The
+     alternative is buying gift cards through an Order, but that would mix gift
+     cards into your food order flow and its status rules.
+
+  With those in place, adding online sales later means adding new code without
+  changing any existing tables. So I'll record in-store only for now, with the
+  two prep items above. Tell me if you'd rather build online sales now.
+
+  ---
+
+  Question 12: How are rewards points stored?
+
+  What this settles: Whether points are a single number or a history of earnings
+  and redemptions, which determines the relationships between RewardsAccount,
+  Order, and points.
+
+  Your rules: 1 point per dollar, points post when an order is picked up, and
+  customers (or staff at the counter) redeem points on reward items.
+
+  Options:
+
+  - A. A points_balance integer on RewardsAccount. This is the simplest option,
+    but there's no record of why the balance changed. If a customer asks "where
+    did my points go?", or an order is cancelled after points were posted, you
+    can't trace or undo the change.
+  - B. A PointsTransaction table, plus a saved balance. Each row has
+    rewards_account, type (earn, redeem, adjust), points (+ or −), order → Order
+    (null), created_by → User (null), and created_at, and points_balance stays
+    on the account for quick display. Customers see a points history, staff can
+    make corrections, and it's the same pattern as your gift card transactions.
+    The cost: every change must write a transaction row and update the balance
+    in one database transaction.
+  - C. Only the PointsTransaction table, with the balance calculated by summing 
+    rows each time. The balance can never get out of sync, but it's slower and
+    the queries are a little more involved.
+
+  My recommendation: B. It matches the ledger pattern you already chose for gift
+  cards. Linking each transaction to its order also enforces "points post once,
+  when picked up": you check that the order doesn't already have an earn row
+  before adding one. One detail to decide later: points are calculated on what 
+  the customer actually paid, after discounts and before tax.
+
+  Relationships produced:
+  - RewardsAccount 1 → * PointsTransaction: one-to-many.
+  - Order 1 → * PointsTransaction: one-to-many (an order can have one earn row
+    and one redeem row).
+
+  Which do you choose: A, B, or C? Do you agree that points are based on the
+  pre-tax amount after discounts?
+
+✻ Brewed for 19s · done 6:46 PM
+
+❯ B, and yes, points based on pre-tax after discounts                           
+
+● Decision 12 is locked in: PointsTransaction records earn, redeem, and adjust
+  entries, linked to RewardsAccount and optionally to Order and created_by.
+  points_balance is saved on the account and updated in the same database
+  transaction. Points are earned on the pre-tax amount after discounts, once per
+  order, when it's picked up.
+
+  Before designing reward items, I realized we skipped two basic parts of the
+  menu: categories and sizes. Reward items will depend on both, so we'll start
+  with categories.
+
+  ---
+
+  Question 13: How is the menu organized into categories?
+
+  What this settles: Whether MenuItem belongs to a category, and how. This
+  controls how the menu page is grouped (for example, Sodas, Refreshers,
+  Cookies, Treats). It also affects rewards later, because a reward like "Any
+  soda free" needs a way to say "any soda."
+
+  Options:
+
+  - A. No categories. The menu is one long list, and you can't write rewards
+    like "any soda" without picking items one by one. That gets annoying fast.
+  - B. A MenuCategory table, with MenuItem.category = ForeignKey(MenuCategory).
+    Each item belongs to exactly one category, which is a one-to-many
+    relationship. Add a display_order field so admins control which section
+    shows first, and an is_active field to hide a whole section, such as
+    seasonal items. This is easy to build and display.
+  - C. Tags: MenuItem.tags = ManyToManyField(MenuTag). An item can be in many
+    groups at once (for example "Sodas," "Seasonal," and "Caffeine-free"). It's
+    flexible, but the menu page gets messy because an item shows up in several
+    sections, and admins have more to manage.
+
+  My recommendation: B. It mirrors the add-in category pattern you already
+  chose, so you'll be writing the same kind of code twice, which is good
+  practice. Tags can be added later as a separate many-to-many relationship if
+  you want filters like "caffeine-free."
+
+  Relationship produced: MenuCategory 1 → * MenuItem: one-to-many.
+
+  Which do you choose: A, B, or C?
+
+✻ Cogitated for 16s · done 6:50 PM
+
+❯ B, each menu item belongs to one category                                     
+
+● Decision 13 is locked in: MenuCategory (with display_order and is_active) has
+  many MenuItems.
+
+  ---
+
+  Question 14: Do menu items come in sizes, and how are size prices stored?
+
+  What this settles: Where a menu item's price actually lives, and what an
+  OrderItem points to. Drink shops usually sell 16 oz, 24 oz, and 32 oz at
+  different prices, and treats might come as a single or a 4-pack.
+
+  Options:
+
+  - A. No sizes. Each size is its own MenuItem ("Dirty Dr Pepper 16 oz," "Dirty
+    Dr Pepper 32 oz"). There are no new tables, but the menu gets cluttered, and
+    admins have to edit photos, descriptions, and allowed add-ins on every
+    copy.
+  - B. A shared Size table plus a MenuItemSize through model with menu_item,
+    size, and price. Size is a shop-wide list (16 oz, 24 oz, 32 oz, Single,
+    4-pack) with a display_order. Each menu item chooses which sizes it offers
+    and sets a price for each. This is a many-to-many with extra data: one item
+    has many sizes, and one size (24 oz) is used by many items. OrderItem then
+    points to the MenuItemSize the customer chose, and the price is copied from
+    there. Items with only one size get a single "Regular" entry. This also
+    enables rewards like "any 24 oz soda."
+  - C. Sizes defined separately for each item: a MenuItemOption table
+    (menu_item, name, price), one-to-many. Each item lists its own options with
+    no shared list. It's simpler than B, but "24 oz" on one drink and "24oz" on
+    another become unrelated text, so rules like "any 24 oz drink" can't work
+    reliably.
+
+  My recommendation: B. Shared sizes keep the menu consistent and make
+  size-based rewards possible. It's also the same "through model" idea you
+  already used for OrderItemAddIn. Two related decisions:
+  - Sold out stays on MenuItem. If a drink is out, it's out in every size. A
+    per-size flag is possible but rarely needed.
+  - Add-in prices stay flat: a flavor shot costs the same in every size.
+    Size-based add-in pricing would need another through table.
+
+  Relationships produced:
+  - MenuItem ↔ Size (many-to-many through MenuItemSize, which stores the price).
+  - MenuItemSize 1 → * OrderItem: one-to-many. This replaces the direct
+    OrderItem → MenuItem link.
+
+  Which do you choose: A, B, or C? Do you agree with sold out per item and flat 
+  add-in prices?
+
+✻ Cooked for 14s · done 6:51 PM
+
+❯ B, sold out per item and flat add-in prices                                   
+
+● Decision 14 is locked in:
+  - Size is a shared list of sizes.
+  - MenuItemSize (menu_item, size, price) is the through model.
+  - OrderItem points to MenuItemSize.
+  - Sold out is per item, and add-in prices are flat.
+
+  ---
+
+  Question 15: What is a reward item, and what can it be redeemed for?
+
+  What this settles: The RewardItem model and how it connects to the menu and to
+  orders. Your rule: customers "redeem points for specified rewards items."
+
+  Options:
+
+  - A. Each reward is one specific item and size. RewardItem has name,
+    points_cost, and menu_item_size → MenuItemSize (one-to-many). For example,
+    "Free 24 oz Dirty Dr Pepper, 150 pts." It's simple, but "any soda" would
+    need one reward row per soda, and new drinks need new reward rows.
+  - B. Each reward is a rule covering categories and an optional size.
+    RewardItem has name, points_cost, eligible_categories ↔ MenuCategory
+    (many-to-many), an optional size → Size (blank = any size), and is_active.
+    For example, "Any 24 oz drink from Sodas or Refreshers, 150 pts." The
+    customer picks which item, and new drinks in those categories qualify
+    automatically. The cost: a slightly more complex check that a chosen item
+    fits the reward.
+  - C. Each reward has a hand-picked list: eligible_items ↔ MenuItemSize
+    (many-to-many). This is the most precise, but admins have to update the list
+    every time the menu changes.
+
+  My recommendation: B. It matches how loyalty programs usually work ("any
+  medium drink"), and it doesn't need maintenance when the menu changes. It also
+  builds on decisions you've already made (categories and shared sizes).
+
+  How redemption connects to orders: add OrderItem.reward → RewardItem (null)
+  and points_spent. A reward line's base price drops to $0, which counts toward
+  the order's discount_total. Redeeming also writes a PointsTransaction of type
+  redeem linked to the order.
+
+  Relationships produced:
+  - RewardItem ↔ MenuCategory: many-to-many.
+  - Size 1 → * RewardItem: one-to-many (optional).
+  - RewardItem 1 → * OrderItem: one-to-many (optional).
+
+  Which do you choose: A, B, or C? Two follow-ups:
+  1. Are add-ins on a reward drink free, or charged as usual? I'd recommend
+     charging them.
+  2. When are points deducted: at checkout, or at pickup? I'd recommend at
+     checkout, so they can't be spent twice, with points refunded automatically
+     (as an adjust entry) if staff cancel the order.
+
+✻ Cooked for 13s · done 6:52 PM
+
+❯ B, charge add-ins, deduct points at checkout. Can we make it to where 3       
+  add-ins are allowed for free, but anything past that is charged?              
+
+● Yes, we can. It's a small addition: a number field, with no new tables. A few
+  rules need settling first so the math is clear.
+
+  Question 16: How do free add-ins work?
+
+  What this settles: A new field on RewardItem, one more snapshot field on
+  OrderItemAddIn, and the free add-in rule your checkout code enforces.
+
+  Proposed model changes:
+  - RewardItem.free_add_ins = PositiveSmallIntegerField(default=3). Admins set
+    the limit per reward, so a bigger reward could allow 5.
+  - OrderItemAddIn.free_quantity: how many of that add-in were free. The receipt
+    can then show + 2× Coconut cream (free) and + 1× Vanilla (+$0.50), and old
+    orders stay accurate even if an admin later changes the limit.
+
+  Rules to decide:
+
+  (a) Does this apply only to reward drinks, or to every drink?
+  - Reward drinks only: a paid drink charges every add-in as before. This fits
+    your request to "charge add-ins" on rewards, with a perk on top. ← I 
+    recommend this.
+  - Every drink: if you want this, the field moves to MenuItem or Size instead.
+
+  (b) Do extra pumps count separately? For example, does "2× vanilla" count as 2
+  of the 3 free add-ins?
+  - Yes, count quantity: 3 free add-ins means 3 total units. This is fair and
+    easy to explain. ← I recommend this.
+  - No, count distinct add-ins: "5× vanilla" would count as 1. Customers could
+    take advantage of this.
+
+  (c) When add-in prices differ, which 3 are free?
+  - The 3 cheapest: this protects the shop's margins, and it's common in
+    practice.
+  - The 3 most expensive: this is the most generous to customers, and it costs
+    you more.
+  - The first 3 added: this is the simplest to code, but it's unpredictable. The
+    order customers click in changes the price.
+
+  I'd recommend the 3 most expensive. It's a reward, so let it feel generous,
+  and the code is a single sort before applying the free units. Choose the 3 
+  cheapest if margins matter more to you.
+
+  Your answers for (a), (b), and (c)?
+
+✻ Worked for 12s · done 6:55 PM
+
+❯ Reward drinks only, count quantity, 3 cheapest are free                       
+
+● Decision 16 is locked in:
+  - RewardItem.free_add_ins defaults to 3.
+  - On a reward drink, the 3 cheapest add-in units are free. Extra pumps count
+    as separate units, and everything beyond 3 is charged.
+  - OrderItemAddIn.free_quantity records which units were free.
+  - Paid drinks charge every add-in.
+
+  ---
+
+  Question 17: How do we store each user's role?
+
+  What this settles: How Django tells customers, employees, and admins apart.
+  This was the item left over from Question 1, and it's the last link on User to
+  decide.
+
+  Your permission rules include "only admins edit menu items," "only staff
+  change order status or cancel," "employees can mark sold out," and "customers
+  see only their own data."
+
+  Options:
+
+  - A. A role field on your custom User: role = CharField(choices=["customer", 
+    "employee", "admin"]). Each user has exactly one role. Checks are simple (if
+    user.role == "admin"), and you can write helpers like user.is_staff_member.
+    The cost: you can't easily give one employee one extra permission without
+    adding a new role.
+  - B. Django's built-in Group and Permission system. You create "Employee" and
+    "Admin" groups and assign permissions like change_menuitem. User ↔ Group is
+    a many-to-many relationship Django already provides. It's very flexible and
+    works with Django's admin site and the @permission_required decorator. The
+    cost: there are more concepts to learn, and a user could accidentally end up
+    in two groups.
+  - C. Both: a role field for easy checks, plus groups kept in sync with it.
+    This is the most powerful option and the most complex. Not worth it here.
+
+  My recommendation: A. Your rules map cleanly to three roles, and a single role
+  field is the easiest to read and test. Customers would be the default role at
+  signup, and only admins can promote someone to employee. One tip: set
+  Django's built-in is_staff=True only for admins, so that only admins can open
+  Django's /admin site. Employees use your own staff pages.
+
+  Relationships produced:
+  - A: none, since role is just a field.
+  - B: User ↔ Group and Group ↔ Permission (many-to-many, built into Django).
+
+  Which do you choose: A, B, or C?
+
+✻ Worked for 10s · done 6:58 PM
+
+❯ A, a role field on User                                                       
+
+● Decision 17 is locked in: User.role is one of customer (the default),
+  employee, or admin, and is_staff=True is set only for admins.
+
+  ---
+
+  Question 18: What happens when an admin deletes a menu item that's on old 
+  orders?
+
+  What this settles: The on_delete behavior of the ForeignKeys from orders back
+  to the menu (OrderItem → MenuItemSize, OrderItemAddIn → AddIn, OrderItem → 
+  RewardItem). Every Django ForeignKey has to choose one, and this choice
+  protects your order history.
+
+  Options:
+
+  - A. CASCADE: deleting a menu item also deletes every order line that used it.
+    This is easy, but it's dangerous: past orders lose lines, totals stop
+    matching their payments, and points history no longer makes sense.
+  - B. SET_NULL: keep the order line but clear its link to the menu. The history
+    survives because names and prices are snapshotted, but reports like "how
+    many of this drink did we sell?" stop working for deleted items.
+  - C. PROTECT plus an is_active flag (often called "archiving"). Django refuses
+    to delete anything that has ever been ordered. Instead, admins uncheck
+    is_active, which hides the item from the menu while old orders and reports
+    keep working. Items that were never ordered can still be truly deleted. The
+    cost: every menu query has to filter by is_active=True, which one custom
+    manager handles.
+
+  My recommendation: C. You're already snapshotting prices and names because
+  history matters, and PROTECT guarantees nothing removes it. The archive
+  approach applies to MenuItem, AddIn, Size, MenuItemSize, and RewardItem. Note
+  that is_active ("archived") is different from is_sold_out ("out for today").
+  Employees can toggle sold out, and only admins can archive.
+
+  For the remaining links, I'd use:
+  - Order → OrderItem → OrderItemAddIn: CASCADE. Removing an abandoned cart
+    removes its lines.
+  - placed_by, changed_by, created_by → User: PROTECT. Staff accounts are
+    deactivated with Django's is_active, never deleted.
+  - RewardsAccount.user: SET_NULL (already decided).
+
+  Which do you choose: A, B, or C? Do the other on_delete choices look right to
+  you?
+
+✻ Cogitated for 10s · done 7:00 PM
+
+❯ C, and yes, the other on_delete choices look right                            
+
+● Decision 18 is locked in:
+  - PROTECT plus is_active archiving for menu, add-in, size, and reward models.
+  - CASCADE from Order down to its lines.
+  - PROTECT on links to User.
+  - SET_NULL on RewardsAccount.user.
+
+  ---
+
+  Question 19 (the last one): Where is the sales tax rate stored?
+
+  What this settles: Where the tax calculation gets its rate, and whether
+  there's one more small model.
+
+  Options:
+
+  - A. A constant in settings.py (SALES_TAX_RATE = Decimal("0.0825")). There's
+    no model, but changing the rate requires a developer and a redeploy.
+  - B. A StoreSettings model with exactly one row (a "singleton"). It holds
+    tax_rate, and it's a natural home for other shop-wide settings like the
+    default max_orders_per_slot or the free add-in default. Admins can edit it
+    from the admin site. The cost: one tiny model, plus code that makes sure
+    only one row exists.
+  - C. Tax rate per MenuCategory. This allows some categories to be taxed
+    differently from others, which some states do for certain foods versus
+    drinks. It's more accurate where that applies, but more complex. Check your
+    local rules before choosing it.
+
+  My recommendation: B. Admins can manage it without code changes, and since
+  Order.tax is snapshotted, changing the rate never changes old receipts. If you
+  find your categories need different tax treatment, you can add an is_taxable
+  or tax_rate field to MenuCategory later without changing anything else.
+
+  Which do you choose: A, B, or C? After this, I'll put together the full model
+  list and relationship map.
+
+✻ Cooked for 9s · done 7:01 PM
+
+❯ B, a StoreSettings model                                                      
+
+● The design is complete: 20 models, with 1 one-to-one, 4 many-to-many (two of
+  them with through tables that store extra data), and 24 one-to-many
+  relationships. Nothing has been written to your project yet. This summary
+  exists only in our conversation.
+
+  Models
+
+  ┌────────────┬─────────────────────────────────────────────────────────────┐
+  │    Area    │                           Models                            │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ People     │ User (custom, with a role field), RewardsAccount            │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Menu       │ MenuCategory, MenuItem, Size, MenuItemSize, AddInCategory,  │
+  │            │ AddIn                                                       │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Orders     │ Order (also the cart), OrderItem, OrderItemAddIn,           │
+  │            │ OrderStatusChange                                           │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Scheduling │ StoreHours, SlotOverride                                    │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Money      │ Payment, GiftCard, GiftCardTransaction                      │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Rewards    │ PointsTransaction, RewardItem                               │
+  ├────────────┼─────────────────────────────────────────────────────────────┤
+  │ Settings   │ StoreSettings (one row)                                     │
+  └────────────┴─────────────────────────────────────────────────────────────┘
+
+  One-to-one
+
+  - User 1 ↔ 0..1 RewardsAccount. It's optional on both sides, so walk-ins can
+    have an account without a login. The link is stored on RewardsAccount with
+    SET_NULL.
+
+  Many-to-many
+
+  1. MenuItem ↔ AddInCategory: which kinds of add-ins an item allows. Plain M2M.
+  2. MenuItem ↔ Size through MenuItemSize, which stores the price for each size.
+  3. OrderItem ↔ AddIn through OrderItemAddIn, which stores quantity,
+     price_at_purchase, name_at_purchase, and free_quantity.
+  4. RewardItem ↔ MenuCategory: which categories a reward can be redeemed on.
+     Plain M2M.
+
+  One-to-many (one → many)
+
+  Menu
+  - MenuCategory → MenuItem
+  - AddInCategory → AddIn
+  - MenuItemSize → OrderItem
+  - Size → RewardItem (optional; blank means any size)
+
+  Orders
+  - Order → OrderItem
+  - Order → OrderStatusChange
+  - Order → Payment
+  - Order → PointsTransaction
+  - RewardItem → OrderItem (optional)
+
+  Customers
+  - RewardsAccount → Order (optional)
+  - RewardsAccount → GiftCard (optional)
+  - RewardsAccount → PointsTransaction
+
+  Users
+  - User → Order (via placed_by)
+  - User → OrderStatusChange (via changed_by)
+  - User → SlotOverride (via created_by)
+  - User → PointsTransaction (via created_by, optional)
+
+  Gift cards
+  - GiftCard → Payment
+  - GiftCard → GiftCardTransaction
+  - Payment → GiftCardTransaction (optional)
+
+  Through-table links (the many-to-many relationships above, seen from each
+  side)
+  - MenuItem → MenuItemSize
+  - Size → MenuItemSize
+  - OrderItem → OrderItemAddIn
+  - AddIn → OrderItemAddIn
+
+  No relationships: StoreHours, StoreSettings, and Order.pickup_time, which is a
+  plain field checked against hours and overrides.
+
+  Key rules that came out of the questions
+
+  - Snapshots: item prices, add-in prices and names, and order totals (subtotal,
+    discount_total, tax, total) are copied onto order rows, so receipts never
+    change after an order is placed.
+  - Ledgers: points and gift card balances are saved on the account and card,
+    and every change also writes a transaction row in the same database
+    transaction.
+  - Order statuses: cart → placed → preparing → ready → picked up, plus
+    cancelled. In-store orders skip straight to preparing. Every change goes
+    through one change_status() method.
+  - Pickup slots: every 15 minutes during store hours. Only placed, preparing,
+    and ready orders count toward a slot's limit. Overlapping overrides are
+    blocked when saved.
+  - Rewards: points are deducted at checkout and refunded if staff cancel.
+    Points are earned on the pre-tax amount after discounts, at pickup, once per
+    order. Reward drinks get the 3 cheapest add-in units free.
+  - Deletes: menu, add-in, size, and reward models use PROTECT plus is_active
+    archiving. Archiving is separate from is_sold_out.
+  - Prepared for later: Payment.order is optional and GiftCardTransaction has a
+    type field, so online gift card sales can be added later without changing
+    existing tables.
+
+  Before your first migrate: create the custom User(AbstractUser) model.
+
+  Want me to save this as a PRD with /to-prd, or draw it as an ER diagram you
+  can share?
+
+✻ Baked for 18s · done 7:02 PM
+
+※ recap: We worked out the Soda Dream Django data model: 20 models plus their one-to-one, one-to-many, and many-to-many relationships, and it's all settled. Next, decide whether to save it as a PRD with /to-prd or have me draw an ER diagram. (turn off recaps in /config)
