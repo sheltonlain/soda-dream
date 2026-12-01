@@ -28,6 +28,20 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-11-30 — Broke the PRD into a 23-phase tracer-bullet implementation plan
+
+### Prompts
+1. `/prd-to-plan`
+2. What do you mean by slug in question 3?
+3. Use the slug, phases and order look good
+4. Update PROMPTS.md and then commit and push to main
+5. *(answered Claude's question about getting the plan onto main)* Bring both to main (Recommended)
+
+### Summary
+- **Outcome:** Claude read `prd/soda-dream.md`, the data-model export, and `project-idea.md`, and found no application code yet. It proposed the decisions that apply to every phase: the four apps plus `config`; namespaced URLs split into customer pages, `/staff/`, `/manage/`, and `/admin/`; the three access-control layers; and `seed_demo` growing a little in every phase. It then proposed 23 thin vertical slices, each mapped to PRD user stories. The first full order uses a gift card only (Phase 8) and comes before Stripe (Phase 9), so the whole flow works without API keys. The user approved the breakdown and order unchanged. Claude wrote `plans/soda-dream.md`, where each phase has a "What to build" section and acceptance criteria. No application code was written.
+- **Deviations:** The user asked what "slug" meant before deciding. Claude explained slug vs. pk URLs and offered pks everywhere as the simpler option. The user kept the recommended slug for the customer menu item page only (`/menu/<slug>/`, set once when the item is created and unchanged on rename). The user did not merge any phases, even though Claude suggested 10+11, 17+18, and folding 6 into 2 or 5.
+- **Sideways:** After `/clear` the PRD wasn't in context, so Claude found it in the repo instead of asking for it. When it was time to commit, the repo was on `docs/stripe-research`, not `main`. PR #1 had already merged that branch's Stripe research, but the Square vs Stripe commit (`883803c`) was only on the branch, and the plan relies on the PRD gateway rules from that commit. Claude asked before pushing. The user chose to merge the branch into `main` and push directly, so the Square research reached `main` without a pull request. Claude added the slug's "never changes on rename" rule itself, and the user accepted it without comment. This session started after a `/clear`, so prompts from before it aren't recorded here.
+
 ## 2026-11-30 — Compared Square's sandbox with Stripe test mode; made the payment gateway processor-neutral
 
 ### Prompts
