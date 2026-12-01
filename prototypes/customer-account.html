@@ -1,0 +1,348 @@
+<!doctype html>
+<!--
+  THROWAWAY PROTOTYPE — not production code.
+  Question: Where does a customer see their orders, rewards, gift cards, and profile?
+    A = one "My account" page with tabs: Orders | Rewards | Gift cards | Profile
+    B = separate top-level pages in the navbar: Orders · Rewards · Account (gift cards + profile)
+    C = minimum: order tracker page + points badge, no history views
+  Rules shown (agreed): give away a gift card = release (owner cleared, code shown once, $0 cards can't be released);
+  change phone = new simulated text code, rewards account moves to the new number; a number that already has
+  its own rewards account is blocked (try 806-555-7777).
+  DECISION (2026-11-30): B, with the points count inside the "Rewards" navbar button (no separate badge).
+    Navbar: Menu · Orders · Rewards [240 pts] · Account · Cart. Orders = live tracker + past orders (status filter,
+    pagination, receipt). Rewards = balance, reward items, points history. Account = profile (phone change with
+    code) + gift cards (history, give away, add code).
+    Why: each area is one tap from anywhere; folding the points into the Rewards button keeps the navbar lean.
+  Logged in as Ana Lopez. "Simulate staff: advance order" moves the current order along like the poll would.
+-->
+<html lang="en" data-theme="cupcake">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soda Dream — Customer account prototype</title>
+<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.10"></script>
+</head>
+<body class="bg-base-200 min-h-screen pb-60">
+
+<div id="app"></div>
+<div id="overlay"></div>
+
+<div class="fixed bottom-12 left-0 right-0 z-30 pointer-events-none">
+  <div class="max-w-5xl mx-auto px-4">
+    <div class="pointer-events-auto bg-neutral text-neutral-content rounded-lg p-3 opacity-95 text-xs">
+      <div class="flex flex-wrap gap-2 mb-2">
+        <button id="advance" class="btn btn-xs btn-accent">Simulate staff: advance current order</button>
+        <button id="reset" class="btn btn-xs">Reset</button>
+      </div>
+      <pre id="state" class="overflow-x-auto max-h-28"></pre>
+    </div>
+  </div>
+</div>
+
+<div style="position:fixed;bottom:0;left:0;right:0;z-index:40;background:#111;color:#fff;font:13px system-ui;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px">
+  <button id="prev" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">←</button>
+  <span id="variantLabel" style="min-width:380px;text-align:center"></span>
+  <button id="next" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">→</button>
+  <span style="opacity:.6">PROTOTYPE · ← / → to switch</span>
+</div>
+
+<script>
+const money = n => (n < 0 ? "−$" : "$") + Math.abs(n).toFixed(2);
+const STEPS = ["placed","preparing","ready","picked_up"];
+const LABEL = { placed:"Placed", preparing:"Preparing", ready:"Ready for pickup", picked_up:"Picked up", cancelled:"Cancelled" };
+const BADGE = { placed:"badge-info", preparing:"badge-warning", ready:"badge-success", picked_up:"badge-ghost", cancelled:"badge-error badge-outline" };
+const DRINKS = ["Dirty Dr Pepper 24oz · + coconut cream","Coconut Cloud 32oz","Pink Thunder 24oz · + 2× vanilla","Strawberry Lemonade 16oz","Build Your Own 24oz · Base: Sprite · + peach","Cherry Limeade 24oz","Pink Sugar Cookie","Pretzel Bites"];
+const REWARD_ITEMS = [{ name:"Free cookie", pts:60, desc:"Any cookie" }, { name:"Free 24oz drink", pts:150, desc:"Dirty Sodas, Refreshers, Energy, or Build Your Own" }, { name:"Free 32oz drink + cookie", pts:300, desc:"Coming soon to your balance" }];
+let S;
+function reset() {
+  const past = [];
+  let pts = 0;
+  for (let i = 0; i < 14; i++) {
+    const day = 3 + i * 4, total = +(4 + ((i * 37) % 900) / 100).toFixed(2), cancelled = i === 4;
+    past.push({ no: 1080 - i, date: `Nov ${30 - Math.floor(day/2) > 0 ? 30 - Math.floor(day/2) : 1}`, status: cancelled ? "cancelled" : "picked_up", type: i % 4 === 3 ? "In-store" : "Online",
+      lines: [DRINKS[i % 8], ...(i % 3 === 0 ? [DRINKS[(i+3) % 8]] : [])], total,
+      pays: i % 5 === 1 ? [["🎟 Gift card GC-4821", Math.min(6.2,total)], ["💳 Card ••4242", +(total-Math.min(6.2,total)).toFixed(2)]] : i % 4 === 3 ? [["💵 Cash", total]] : [["💳 Card ••4242", total]],
+      earned: cancelled ? 0 : Math.floor(total / 1.0825), reason: cancelled ? "Item ran out" : null });
+  }
+  S = {
+    view: "account", tab: "orders", bPage: "orders",
+    name: "Ana Lopez", email: "ana@example.com", phone: "806-555-1234",
+    pts: 240,
+    current: { no: 1094, status: "preparing", slot: "2:30 PM", lines: ["Dirty Dr Pepper 24oz · + 2× vanilla, lime (free) · 🎁 reward", "Build Your Own 16oz · Base: Sprite · + peach", "Pink Sugar Cookie"], total: 6.82 },
+    past, filter: "all", page: 1, receipt: null,
+    ledger: [
+      { when:"Today", what:"Redeemed Free 24oz drink · order #1094", pts:-150 },
+      { when:"Nov 28", what:"Earned · order #1080", pts:+9 },
+      { when:"Nov 26", what:"Refund · order #1076 cancelled", pts:+150 },
+      { when:"Nov 26", what:"Redeemed Free 24oz drink · order #1076", pts:-150 },
+      { when:"Nov 24", what:"Earned · order #1078", pts:+12 },
+      { when:"Nov 20", what:"Earned · in-store order #1077 (linked by staff)", pts:+6 },
+      { when:"Nov 12", what:"Welcome bonus (staff adjustment)", pts:+25 },
+    ],
+    cards: [
+      { code:"GC-4821", bal:15.00, open:false, tx:[["Nov 2","Issued in store",25.00],["Nov 18","Order #1080",-6.20],["Nov 25","Order #1088",-3.80]] },
+      { code:"GC-7777", bal:8.50, open:false, tx:[["Nov 21","Claimed by code",10.00],["Nov 22","Order #1085",-1.50]] },
+      { code:"GC-3310", bal:0, open:false, tx:[["Oct 1","Issued",5.00],["Oct 9","Order #1061",-5.00]] }, // inactive → hidden
+    ],
+    claimable: { "GC-1000": 3.25 }, codeIn: "", codeMsg: "",
+    give: null, gaveCode: null,
+    ph: { step: "idle", newPhone: "", code: "", sent: null, tries: 0, msg: "" },
+    toast: "", log: [],
+  };
+}
+reset();
+const VARIANTS = [{ key:"A", name:"One account page with tabs" }, { key:"B", name:"Separate navbar pages" }, { key:"C", name:"Minimum: tracker + points badge" }];
+let vi = 0;
+try { const s = localStorage.getItem("sd-account-variant"); if (s !== null) vi = +s % 3; } catch (e) {}
+const V = () => VARIANTS[vi].key;
+const log = m => S.log.push(m);
+
+// ---------- Navbars ----------
+function navbar() {
+  const v = V();
+  const linksB = [["orders","Orders"],["rewards","Rewards"],["account","Account"]];
+  return `<div class="navbar bg-base-100 shadow-sm sticky top-0 z-20">
+    <div class="flex-1"><span class="text-xl font-bold text-primary px-2">🥤 Soda Dream</span></div>
+    <div class="flex-none gap-1 flex-wrap justify-end">
+      <a class="btn btn-ghost btn-sm">Menu</a>
+      ${v === "B" ? linksB.map(([k,l]) => `<button class="btn btn-ghost btn-sm ${S.bPage===k?"btn-active":""}" data-bpage="${k}">${l}${k==="rewards" ? ` <span class="badge badge-secondary badge-sm">${S.pts} pts</span>` : ""}</button>`).join("") : ""}
+      ${v === "C" ? `<button class="btn btn-ghost btn-sm btn-active">Track order</button>` : ""}
+      ${v !== "B" ? `<span class="badge badge-secondary">${S.pts} pts</span>` : ""}
+      <a class="btn btn-primary btn-sm">🛒 Cart (0)</a>
+      ${v === "A" ? `<button class="btn btn-ghost btn-sm btn-active">👤 My account</button>` : ""}
+    </div></div>`;
+}
+
+// ---------- Shared sections ----------
+function tracker() {
+  const o = S.current;
+  if (!o) return `<div class="bg-base-100 rounded-box p-4 text-sm opacity-70">No order in progress. <a class="link">Order something →</a></div>`;
+  const idx = STEPS.indexOf(o.status);
+  return `<div class="card bg-base-100 shadow-sm border-2 ${o.status==="ready"?"border-success":"border-primary/30"}"><div class="card-body p-4">
+    <div class="flex justify-between items-start flex-wrap gap-2">
+      <div><div class="text-xs opacity-60">Current order #${o.no}</div><div class="text-xl font-bold">${o.status==="ready" ? "🎉 Ready for pickup!" : LABEL[o.status]}</div></div>
+      <div class="text-right"><div class="text-xs opacity-60">Pickup</div><div class="font-bold">${o.slot}</div></div></div>
+    <ul class="steps w-full text-xs my-2">${STEPS.map((s,i) => `<li class="step ${i<=idx?"step-primary":""}">${LABEL[s].replace(" for pickup","")}</li>`).join("")}</ul>
+    <ul class="text-sm opacity-80 list-disc ml-5">${o.lines.map(l=>`<li>${l}</li>`).join("")}</ul>
+    <div class="text-xs opacity-50 mt-1">🔄 Updates every 15 seconds · Total ${money(o.total)}</div>
+  </div></div>`;
+}
+function orderHistory() {
+  const rows = S.past.filter(o => S.filter === "all" || o.status === S.filter);
+  const per = 5, pages = Math.max(1, Math.ceil(rows.length/per)); S.page = Math.min(S.page, pages);
+  const slice = rows.slice((S.page-1)*per, S.page*per);
+  return `<div class="flex items-center justify-between mt-6 mb-2"><h3 class="font-bold">Past orders</h3>
+      <select class="select select-bordered select-sm" data-filter>
+        ${[["all","All"],["picked_up","Picked up"],["cancelled","Cancelled"]].map(([k,l]) => `<option value="${k}" ${S.filter===k?"selected":""}>${l}</option>`).join("")}</select></div>
+    <div class="bg-base-100 rounded-box shadow-sm divide-y divide-base-200">${slice.map(o => `
+      <button class="w-full text-left p-3 hover:bg-base-200 flex items-center gap-3" data-receipt="${o.no}">
+        <div class="w-16 text-sm"><div class="font-semibold">#${o.no}</div><div class="text-xs opacity-60">${o.date}</div></div>
+        <div class="flex-1 min-w-0 text-sm truncate">${o.lines.join(" · ")}</div>
+        <span class="badge ${BADGE[o.status]} badge-sm">${LABEL[o.status]}</span>
+        <span class="text-sm font-semibold w-16 text-right">${money(o.total)}</span></button>`).join("")}</div>
+    ${pages > 1 ? `<div class="flex justify-center mt-3"><div class="join">${Array.from({length:pages},(_,i)=>`<button class="join-item btn btn-sm ${S.page===i+1?"btn-primary":""}" data-page="${i+1}">${i+1}</button>`).join("")}</div></div>` : ""}`;
+}
+function rewardsSection() {
+  return `<div class="grid md:grid-cols-3 gap-3 mb-4">
+      <div class="stat bg-secondary/20 rounded-box md:col-span-1"><div class="stat-title">Your points</div><div class="stat-value text-secondary">${S.pts}</div><div class="stat-desc">1 pt per $1 · posts at pickup</div></div>
+      <div class="md:col-span-2 grid sm:grid-cols-3 gap-2">${REWARD_ITEMS.map(r => {
+        const can = S.pts >= r.pts;
+        return `<div class="card bg-base-100 shadow-sm ${can?"":"opacity-70"}"><div class="card-body p-3 gap-1">
+          <div class="font-semibold">${r.name}</div><div class="text-xs opacity-60">${r.desc}</div>
+          ${can ? `<span class="badge badge-success badge-sm">✓ ${r.pts} pts — redeem at checkout</span>`
+                : `<progress class="progress progress-secondary w-full" value="${S.pts}" max="${r.pts}"></progress><span class="text-xs opacity-60">${r.pts - S.pts} more pts</span>`}
+        </div></div>`; }).join("")}</div></div>
+    <h3 class="font-bold mb-2">Points history</h3>
+    <div class="bg-base-100 rounded-box shadow-sm divide-y divide-base-200">${S.ledger.map(e => `
+      <div class="flex justify-between p-3 text-sm"><span><span class="opacity-60 w-16 inline-block">${e.when}</span>${e.what}</span>
+        <span class="font-semibold ${e.pts>0?"text-success":"text-error"}">${e.pts>0?"+":""}${e.pts}</span></div>`).join("")}</div>`;
+}
+function giftCardsSection() {
+  const active = S.cards.filter(c => c.bal > 0);
+  return `${S.gaveCode ? `<div class="alert alert-info mb-3"><div><div class="font-bold">Share this code with your friend:</div>
+      <div class="text-2xl font-mono tracking-widest">${S.gaveCode}</div><div class="text-xs">It's no longer on your account. This is the only time it's shown here.</div></div>
+      <button class="btn btn-sm" data-dismissgave>Done</button></div>` : ""}
+    <div class="grid sm:grid-cols-2 gap-3">${active.map(c => `
+      <div class="card bg-gradient-to-br from-pink-200 to-sky-200 shadow-sm"><div class="card-body p-4 gap-1">
+        <div class="flex justify-between"><span class="font-mono font-bold">🎟 ${c.code}</span><span class="text-2xl font-black">${money(c.bal)}</span></div>
+        <div class="flex gap-2 mt-2">
+          <button class="btn btn-xs btn-ghost bg-base-100/60" data-toggletx="${c.code}">${c.open?"Hide":"History"}</button>
+          <button class="btn btn-xs btn-ghost bg-base-100/60" data-give="${c.code}">🎁 Give away</button></div>
+        ${c.open ? `<ul class="text-xs bg-base-100/70 rounded p-2 mt-1">${c.tx.map(t => `<li class="flex justify-between"><span>${t[0]} · ${t[1]}</span><span>${money(t[2])}</span></li>`).join("")}</ul>` : ""}
+      </div></div>`).join("") || `<div class="opacity-60 text-sm">No active gift cards.</div>`}</div>
+    <p class="text-xs opacity-50 mt-2">Used-up ($0) cards are hidden automatically.</p>
+    <div class="flex gap-2 mt-4 max-w-md"><input class="input input-bordered input-sm flex-1" placeholder="Add a gift card code (try GC-1000)" value="${S.codeIn}" data-bind="codeIn"><button class="btn btn-sm" data-claim>Add</button></div>
+    ${S.codeMsg ? `<div class="text-sm mt-1 ${S.codeMsg.startsWith("✓")?"text-success":"text-error"}">${S.codeMsg}</div>` : ""}`;
+}
+function profileSection() {
+  const p = S.ph;
+  let phone;
+  if (p.step === "idle") phone = `<div class="flex items-center gap-2"><span class="font-mono">${S.phone}</span><span class="badge badge-success badge-sm">✓ verified</span>
+      <button class="btn btn-xs" data-phchange>Change</button></div>`;
+  else if (p.step === "enter") phone = `<div class="space-y-2"><input class="input input-bordered input-sm w-48" placeholder="New phone (try 806-555-7777)" value="${p.newPhone}" data-bind="newPhone">
+      <div class="flex gap-2"><button class="btn btn-sm btn-primary" data-phsend>Text me a code</button><button class="btn btn-sm btn-ghost" data-phcancel>Cancel</button></div></div>`;
+  else phone = `<div class="space-y-2"><div class="text-sm">We texted a 6-digit code to <b>${p.newPhone}</b>. <span class="opacity-60">(simulated — see the dark panel)</span></div>
+      <input class="input input-bordered input-sm w-32 font-mono" placeholder="123456" maxlength="6" value="${p.code}" data-bind="phcode">
+      <div class="flex gap-2"><button class="btn btn-sm btn-primary" data-phverify>Verify</button><button class="btn btn-sm btn-ghost" data-phsend>Resend</button><button class="btn btn-sm btn-ghost" data-phcancel>Cancel</button></div>
+      <div class="text-xs opacity-60">${5 - p.tries} tries left · code expires in 10 min</div></div>`;
+  return `<div class="bg-base-100 rounded-box shadow-sm p-4 space-y-4 max-w-lg">
+    <label class="form-control"><span class="label-text">Name</span><input class="input input-bordered input-sm" value="${S.name}"></label>
+    <label class="form-control"><span class="label-text">Email</span><input class="input input-bordered input-sm" value="${S.email}"></label>
+    <div><div class="label-text mb-1">Phone (your rewards number)</div>${phone}
+      ${p.msg ? `<div class="text-sm mt-1 ${p.msg.startsWith("✓")?"text-success":"text-error"}">${p.msg}</div>` : ""}</div>
+    <div class="flex gap-2"><button class="btn btn-sm btn-primary" data-saveprofile>Save</button><button class="btn btn-sm btn-ghost">Change password</button></div>
+  </div>`;
+}
+
+// ---------- Variants ----------
+function renderA() {
+  const tabs = [["orders","Orders"],["rewards",`Rewards <span class="badge badge-sm badge-secondary ml-1">${S.pts}</span>`],["gifts",`Gift cards <span class="badge badge-sm ml-1">${S.cards.filter(c=>c.bal>0).length}</span>`],["profile","Profile"]];
+  const body = { orders: tracker() + orderHistory(), rewards: rewardsSection(), gifts: giftCardsSection(), profile: profileSection() }[S.tab];
+  return `<div class="max-w-5xl mx-auto px-4 py-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h1 class="text-3xl font-bold">My account</h1><span class="text-sm opacity-60">Hi, Ana 👋</span></div>
+    <div role="tablist" class="tabs tabs-boxed bg-base-100 mb-4 overflow-x-auto flex-nowrap">${tabs.map(([k,l]) => `<a role="tab" class="tab whitespace-nowrap ${S.tab===k?"tab-active font-semibold":""}" data-tab="${k}">${l}</a>`).join("")}</div>
+    ${body}</div>`;
+}
+function renderB() {
+  const pg = S.bPage;
+  if (pg === "orders") return `<div class="max-w-5xl mx-auto px-4 py-6"><h1 class="text-3xl font-bold mb-4">Orders</h1>${tracker()}${orderHistory()}</div>`;
+  if (pg === "rewards") return `<div class="max-w-5xl mx-auto px-4 py-6"><h1 class="text-3xl font-bold mb-4">Rewards</h1>${rewardsSection()}</div>`;
+  return `<div class="max-w-5xl mx-auto px-4 py-6"><h1 class="text-3xl font-bold mb-4">Account</h1>
+    <div class="grid lg:grid-cols-2 gap-6"><section><h2 class="text-xl font-bold mb-3">Profile</h2>${profileSection()}</section>
+    <section><h2 class="text-xl font-bold mb-3">Gift cards</h2>${giftCardsSection()}</section></div></div>`;
+}
+function renderC() {
+  return `<div class="max-w-xl mx-auto px-4 py-6"><h1 class="text-3xl font-bold mb-4">Track your order</h1>${tracker()}
+    <div class="alert mt-6 text-sm">ℹ️ In this variant there's no order history, points history, gift card list, or profile page.
+      Points only appear as the badge in the navbar; gift cards only appear at checkout.</div></div>`;
+}
+
+function overlays() {
+  let h = "";
+  if (S.receipt) {
+    const o = S.past.find(x => x.no === S.receipt);
+    h += `<div class="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4" data-bg>
+      <div class="card bg-base-100 w-full max-w-sm shadow-xl"><div class="card-body p-5">
+        <div class="flex justify-between"><h3 class="font-bold text-lg">Receipt #${o.no}</h3><button class="btn btn-sm btn-circle btn-ghost" data-close>✕</button></div>
+        <div class="text-xs opacity-60">${o.date} · ${o.type} · <span class="badge ${BADGE[o.status]} badge-xs">${LABEL[o.status]}</span></div>
+        ${o.reason ? `<div class="alert alert-warning py-1 text-xs">Cancelled by staff: “${o.reason}”. Fully refunded.</div>` : ""}
+        <ul class="text-sm list-disc ml-5 my-2">${o.lines.map(l=>`<li>${l}</li>`).join("")}</ul>
+        <div class="text-sm border-t pt-2">${o.pays.map(p=>`<div class="flex justify-between"><span>${p[0]}</span><span>${money(p[1])}</span></div>`).join("")}
+          ${o.reason ? o.pays.map(p=>`<div class="flex justify-between text-success"><span>Refund · ${p[0].replace(/^\S+ /,"")}</span><span>${money(-p[1])}</span></div>`).join("") : ""}
+          <div class="flex justify-between font-bold"><span>Total</span><span>${money(o.total)}</span></div></div>
+        <div class="text-xs opacity-60">${o.earned ? `Earned ${o.earned} pts` : "No points earned"}</div>
+      </div></div></div>`;
+  }
+  if (S.give) {
+    const c = S.cards.find(x => x.code === S.give);
+    h += `<div class="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4" data-bg>
+      <div class="card bg-base-100 w-full max-w-sm shadow-xl"><div class="card-body p-5">
+        <h3 class="font-bold text-lg">Give away ${c.code}?</h3>
+        <p class="text-sm">The <b>${money(c.bal)}</b> balance will be <b>removed from your account</b>. Anyone who enters the code can add it to theirs. You can't undo this.</p>
+        <div class="flex justify-end gap-2 mt-2"><button class="btn btn-sm btn-ghost" data-close>Keep it</button><button class="btn btn-sm btn-warning" data-confirmgive>Give it away</button></div>
+      </div></div></div>`;
+  }
+  if (S.toast) h += `<div class="toast toast-top toast-end z-50 mt-14"><div class="alert alert-success py-2 text-sm">${S.toast}</div></div>`;
+  return h;
+}
+
+// ---------- Render ----------
+function render() {
+  const f = document.activeElement, fk = f && f.dataset ? f.dataset.bind : null, pos = f && f.selectionStart;
+  document.getElementById("app").innerHTML = navbar() + (V()==="A" ? renderA() : V()==="B" ? renderB() : renderC());
+  document.getElementById("overlay").innerHTML = overlays();
+  document.getElementById("variantLabel").textContent = `${V()} · ${VARIANTS[vi].name}  (${vi+1}/3)`;
+  if (fk) { const el = document.querySelector(`[data-bind="${fk}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos,pos); } catch(_){} } }
+  const where = V()==="A" ? `/account/?tab=${S.tab}${S.tab==="orders"&&S.filter!=="all"?`&status=${S.filter}`:""}${S.tab==="orders"&&S.page>1?`&page=${S.page}`:""}`
+              : V()==="B" ? `/${S.bPage}/` : "/orders/current/";
+  document.getElementById("state").textContent =
+`STATE   variant=${V()}  URL ${where}  (all queries go through visible_to(Ana))
+account RewardsAccount(phone=${S.phone}, points=${S.pts}) · active gift cards: ${S.cards.filter(c=>c.bal>0).map(c=>`${c.code} ${money(c.bal)}`).join(", ") || "none"}
+current order #${S.current ? S.current.no + " " + S.current.status : "none"}
+sms     ${S.ph.sent ? `[console SMS backend] To ${S.ph.newPhone}: "Your Soda Dream code is ${S.ph.sent}"` : "(no code sent)"}
+log     ${S.log.slice(-3).join("  |  ") || "—"}`;
+}
+function setVariant(n) { vi = (n+3)%3; S.receipt = null; S.give = null; try { localStorage.setItem("sd-account-variant", vi); } catch(e){} render(); }
+const flash = m => { S.toast = m; render(); setTimeout(() => { S.toast = ""; render(); }, 2000); };
+const digits = s => (s||"").replace(/\D/g,"");
+
+// ---------- Events ----------
+document.addEventListener("input", e => {
+  const b = e.target.dataset.bind; if (!b) return;
+  if (b === "codeIn") { S.codeIn = e.target.value; S.codeMsg = ""; }
+  if (b === "newPhone") { S.ph.newPhone = e.target.value; S.ph.msg = ""; }
+  if (b === "phcode") { S.ph.code = e.target.value; S.ph.msg = ""; }
+});
+document.addEventListener("change", e => { if (e.target.hasAttribute("data-filter")) { S.filter = e.target.value; S.page = 1; render(); } });
+document.addEventListener("click", e => {
+  if (e.target.hasAttribute && e.target.hasAttribute("data-bg")) { S.receipt = null; S.give = null; render(); return; }
+  const el = e.target.closest("button,a"); if (!el) return;
+  const d = el.dataset;
+  if (d.tab) { S.tab = d.tab; render(); }
+  else if (d.bpage) { S.bPage = d.bpage; render(); }
+  else if (d.page) { S.page = +d.page; render(); }
+  else if (d.receipt) { S.receipt = +d.receipt; render(); }
+  else if (el.hasAttribute("data-close")) { S.receipt = null; S.give = null; render(); }
+  else if (d.toggletx) { const c = S.cards.find(x => x.code === d.toggletx); c.open = !c.open; render(); }
+  else if (d.give) { S.give = d.give; render(); }
+  else if (el.hasAttribute("data-confirmgive")) {
+    const c = S.cards.find(x => x.code === S.give);
+    if (c.bal <= 0) { S.give = null; render(); return; }
+    S.cards = S.cards.filter(x => x !== c); S.claimable[c.code] = c.bal; S.gaveCode = c.code;
+    log(`GiftCardTransaction(type=release, ${c.code}, owner→None)`); S.give = null; render();
+  }
+  else if (el.hasAttribute("data-dismissgave")) { S.gaveCode = null; render(); }
+  else if (el.hasAttribute("data-claim")) {
+    const c = S.codeIn.trim().toUpperCase();
+    if (S.claimable[c] != null) { S.cards.push({ code:c, bal:S.claimable[c], open:false, tx:[["Today","Claimed by code",S.claimable[c]]] }); delete S.claimable[c]; S.codeMsg = `✓ ${c} added to your account.`; S.codeIn = ""; log(`GiftCardTransaction(type=claim, ${c})`); }
+    else if (S.cards.some(x => x.code === c)) S.codeMsg = "That card is already on your account.";
+    else S.codeMsg = "Code not found, or it belongs to another account.";
+    render();
+  }
+  else if (el.hasAttribute("data-phchange")) { S.ph = { step:"enter", newPhone:"", code:"", sent:null, tries:0, msg:"" }; render(); }
+  else if (el.hasAttribute("data-phcancel")) { S.ph = { step:"idle", newPhone:"", code:"", sent:null, tries:0, msg:"" }; render(); }
+  else if (el.hasAttribute("data-phsend")) {
+    const n = digits(S.ph.newPhone);
+    if (n.length !== 10) { S.ph.msg = "Enter a 10-digit phone number."; render(); return; }
+    if (n === "8065557777") { S.ph.msg = "That number has its own rewards account. Ask staff to merge."; render(); return; }
+    if (n === digits(S.phone)) { S.ph.msg = "That's already your number."; render(); return; }
+    S.ph.newPhone = `${n.slice(0,3)}-${n.slice(3,6)}-${n.slice(6)}`; S.ph.sent = String(100000 + Math.floor(Math.random()*900000)); S.ph.tries = 0; S.ph.step = "code"; S.ph.msg = ""; render();
+  }
+  else if (el.hasAttribute("data-phverify")) {
+    if (S.ph.code.trim() === S.ph.sent) {
+      log(`RewardsAccount phone ${S.phone} → ${S.ph.newPhone} (points & cards kept)`);
+      S.phone = S.ph.newPhone; S.ph = { step:"idle", newPhone:"", code:"", sent:null, tries:0, msg:"✓ Phone updated. Your points and gift cards moved with it." }; render();
+    } else {
+      S.ph.tries++; S.ph.msg = S.ph.tries >= 5 ? "Too many tries. Request a new code." : "That code isn't right.";
+      if (S.ph.tries >= 5) { S.ph.sent = null; S.ph.code = ""; }
+      render();
+    }
+  }
+  else if (el.hasAttribute("data-saveprofile")) flash("✓ Profile saved");
+});
+document.getElementById("advance").onclick = () => {
+  if (!S.current) return;
+  const i = STEPS.indexOf(S.current.status);
+  if (i < 3) { S.current.status = STEPS[i+1]; log(`#${S.current.no} → ${S.current.status} (poll)`); }
+  if (S.current.status === "picked_up") {
+    const earned = Math.floor(S.current.total / 1.0825);
+    S.pts += earned; S.ledger.unshift({ when:"Today", what:`Earned · order #${S.current.no}`, pts:earned });
+    S.past.unshift({ no:S.current.no, date:"Today", status:"picked_up", type:"Online", lines:S.current.lines, total:S.current.total, pays:[["💳 Card ••4242", S.current.total]], earned });
+    log(`points +${earned} posted at pickup; tracker stops polling`); S.current = null;
+  }
+  render();
+};
+document.getElementById("reset").onclick = () => { reset(); render(); };
+document.getElementById("prev").onclick = () => setVariant(vi - 1);
+document.getElementById("next").onclick = () => setVariant(vi + 1);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { S.receipt = null; S.give = null; render(); return; }
+  if (["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (e.key === "ArrowLeft") setVariant(vi - 1);
+  if (e.key === "ArrowRight") setVariant(vi + 1);
+});
+render();
+</script>
+</body>
+</html>

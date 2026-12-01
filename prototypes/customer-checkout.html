@@ -1,0 +1,462 @@
+<!doctype html>
+<!--
+  THROWAWAY PROTOTYPE — not production code.
+  Question: How should a customer get from "Add" on the menu to a placed order?
+    A = separate pages: Menu → Cart → Checkout (pickup, rewards, gift card) → Payment → Confirmation
+    B = slide-out cart drawer on the menu + ONE checkout page (① pickup ② rewards & gift card ③ pay) with a sticky summary
+    C = everything on one long page: editable cart + pickup + rewards + payment, single column
+  DECISION (2026-11-30): C. "Add" shows a toast with a "View cart" link; the cart button goes straight to
+    one single-column /checkout/ page: editable cart → pickup time → rewards & gift card → totals → payment.
+    Why: one place to review and finish the order, works naturally on a phone, and no separate cart page or drawer.
+  Same rules in all: 15-min lead time, today only, full slots hidden, after-hours carts allowed,
+  reward drink = 3 cheapest add-ins free (bases excluded), 8.25% tax, gift card then card.
+  Logged in as Ana Lopez (verified phone, 240 pts, saved gift card GC-4821 $15). Try claiming code GC-1000 ($3.25).
+  Card form is a MOCK of Stripe's Payment Element — use 4242 4242 4242 4242.
+-->
+<html lang="en" data-theme="cupcake">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soda Dream — Customer checkout prototype</title>
+<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.10"></script>
+</head>
+<body class="bg-base-200 min-h-screen pb-60">
+
+<div id="app"></div>
+<div id="overlay"></div>
+
+<div class="fixed bottom-12 left-0 right-0 z-30 pointer-events-none">
+  <div class="max-w-6xl mx-auto px-4">
+    <div class="pointer-events-auto bg-neutral text-neutral-content rounded-lg p-3 opacity-95 text-xs">
+      <div class="flex flex-wrap gap-2 mb-2 items-center">
+        <label class="flex items-center gap-1"><input type="checkbox" class="checkbox checkbox-xs" id="afterHours"> Simulate after hours (9:40 PM)</label>
+        <button id="reset" class="btn btn-xs">Reset</button>
+      </div>
+      <pre id="state" class="overflow-x-auto max-h-28"></pre>
+    </div>
+  </div>
+</div>
+
+<div style="position:fixed;bottom:0;left:0;right:0;z-index:40;background:#111;color:#fff;font:13px system-ui;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px">
+  <button id="prev" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">←</button>
+  <span id="variantLabel" style="min-width:380px;text-align:center"></span>
+  <button id="next" style="background:#333;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer">→</button>
+  <span style="opacity:.6">PROTOTYPE · ← / → to switch</span>
+</div>
+
+<script>
+// ---------- Data ----------
+const CATS = [{ slug:"dirty-sodas", name:"Dirty Sodas", drink:true }, { slug:"refreshers", name:"Refreshers", drink:true },
+  { slug:"byo", name:"Build Your Own", drink:true }, { slug:"cookies", name:"Cookies" }, { slug:"treats", name:"Treats" }];
+const catOf = s => CATS.find(c => c.slug === s);
+const IT = (k, cat, name, desc, price, emoji, soldOut=false) => ({ k, cat, name, desc, price, emoji, soldOut });
+const ITEMS = [
+  IT("ddp","dirty-sodas","Dirty Dr Pepper","Dr Pepper, coconut, lime, coconut cream",3.49,"🥤"),
+  IT("cloud","dirty-sodas","Coconut Cloud","Sprite, coconut, coconut cream",3.29,"☁️"),
+  IT("rasp","dirty-sodas","Raspberry Dream","Dr Pepper, raspberry, vanilla cream",3.79,"🍇",true),
+  IT("belle","dirty-sodas","Southern Belle","Dr Pepper, coconut, peach",3.79,"🍑"),
+  IT("strawl","refreshers","Strawberry Lemonade","Lemonade, strawberry",3.29,"🍓"),
+  IT("mango","refreshers","Mango Tango","Mango, passion fruit, lemonade",3.49,"🥭"),
+  IT("cherry","refreshers","Cherry Limeade","Sprite, cherry, lime",2.99,"🍒"),
+  IT("byo","byo","Build Your Own","Pick a size, a base, then any flavors",2.49,"🧪"),
+  IT("sugar","cookies","Pink Sugar Cookie","Sugar cookie, pink frosting",2.49,"🍪"),
+  IT("choc","cookies","Chocolate Chip","Classic chocolate chip",2.29,"🍪"),
+  IT("pretz","treats","Pretzel Bites","Pretzel bites, cheese dip",3.99,"🥨"),
+  IT("cheese","treats","Cheesecake Cup","Strawberry cheesecake",3.99,"🍰"),
+];
+const item = k => ITEMS.find(i => i.k === k);
+const DRINK_SIZES = [{ k:"16oz", d:0 }, { k:"24oz", d:0.70 }, { k:"32oz", d:1.30 }], FOOD_SIZES = [{ k:"Regular", d:0 }];
+const sizesFor = it => catOf(it.cat).drink ? DRINK_SIZES : FOOD_SIZES;
+const ADDINS = [
+  { id:"b-drp", name:"Dr Pepper", group:"Bases", price:0 }, { id:"b-coke", name:"Coke", group:"Bases", price:0 },
+  { id:"b-sprite", name:"Sprite", group:"Bases", price:0 }, { id:"b-lem", name:"Lemonade", group:"Bases", price:0 },
+  { id:"van", name:"Vanilla", group:"Syrups", price:0.50 }, { id:"coco", name:"Coconut", group:"Syrups", price:0.50 },
+  { id:"peach", name:"Peach", group:"Syrups", price:0.50 }, { id:"raspS", name:"Raspberry", group:"Syrups", price:0.50, soldOut:true },
+  { id:"ccream", name:"Coconut cream", group:"Creams", price:0.75 }, { id:"lime", name:"Fresh lime", group:"Extras", price:0.25 },
+  { id:"ice", name:"Extra ice", group:"Extras", price:0 },
+];
+const addin = id => ADDINS.find(a => a.id === id);
+const GROUP_RULES = { Bases: { min:1, max:1 } };
+const groupsFor = it => it.cat === "byo" ? ["Bases","Syrups","Creams","Extras"] : catOf(it.cat).drink ? ["Syrups","Creams","Extras"] : [];
+const REWARDS = [
+  { k:"drink24", name:"Free 24oz drink", pts:150, cats:["dirty-sodas","refreshers","byo"], size:"24oz", free:3 },
+  { k:"cookie", name:"Free cookie", pts:60, cats:["cookies"], size:null, free:3 } ];
+const reward = k => REWARDS.find(r => r.k === k);
+const TAX = 0.0825;
+const money = n => "$" + n.toFixed(2);
+let ACCOUNT, GIFTCARDS, CLAIMABLE;
+
+// ---------- Pricing ----------
+function lineCalc(l) {
+  const it = item(l.item), base = it.price + sizesFor(it).find(s => s.k === l.size).d, units = [];
+  for (const [id, q] of Object.entries(l.addins)) for (let i=0;i<q;i++) units.push(addin(id));
+  const freeCount = {};
+  if (l.reward) units.filter(a => a.group !== "Bases").sort((a,b)=>a.price-b.price).slice(0, reward(l.reward).free).forEach(a => freeCount[a.id] = (freeCount[a.id]||0)+1);
+  const addFull = units.reduce((s,a)=>s+a.price,0), addFree = Object.entries(freeCount).reduce((s,[id,q])=>s+addin(id).price*q,0);
+  const qty = l.reward ? 1 : l.qty, full = (base + addFull) * qty, discount = l.reward ? base + addFree : 0;
+  return { full, discount, total: full - discount, freeCount, qty };
+}
+function totals() {
+  const c = cart.map(lineCalc), subtotal = c.reduce((s,x)=>s+x.full,0), discount = c.reduce((s,x)=>s+x.discount,0);
+  const taxable = subtotal - discount, tax = Math.round(taxable*TAX*100)/100, total = Math.round((taxable+tax)*100)/100;
+  const gcAmt = co.gc ? Math.min(GIFTCARDS[co.gc], total) : 0;
+  return { subtotal, discount, tax, total, gcAmt, card: Math.round((total-gcAmt)*100)/100, earn: Math.floor(taxable) };
+}
+const eligible = (l, rk) => { const r = reward(rk); return r.cats.includes(item(l.item).cat) && (!r.size || l.size === r.size); };
+const ptsUsed = () => cart.reduce((s,l) => s + (l.reward ? reward(l.reward).pts : 0), 0);
+const count = () => cart.reduce((s,l) => s + (l.reward ? 1 : l.qty), 0);
+function addinErrors(k, addins) {
+  const errs = [];
+  for (const g of groupsFor(item(k))) { const r = GROUP_RULES[g]; if (!r) continue;
+    const n = ADDINS.filter(a=>a.group===g).reduce((s,a)=>s+(addins[a.id]||0),0); if (n < r.min) errs.push("Choose a base."); }
+  return errs;
+}
+
+// ---------- Slots: available_slots(today) ----------
+function slots() {
+  if (afterHours) return [];
+  const out = [], full = ["3:00 PM","5:30 PM"], few = { "2:45 PM":1, "4:15 PM":2, "6:00 PM":1 };
+  for (let m = 14*60+30; m <= 20*60+45; m += 15) {      // now = 2:07 PM, +15 min lead → first slot 2:30
+    const h = Math.floor(m/60), mm = m%60, lbl = `${((h+11)%12)+1}:${String(mm).padStart(2,"0")} ${h>=12?"PM":"AM"}`;
+    if (!full.includes(lbl)) out.push({ lbl, left: few[lbl] });
+  }
+  return out;
+}
+
+// ---------- State ----------
+let cart, co, view, modal, drawerOpen, afterHours = false, showAllSlots = false, orderNo, lastOrder, lineId, menuTab = "all";
+function reset() {
+  ACCOUNT = { name:"Ana Lopez", phone:"806-555-1234", pts:240 };
+  GIFTCARDS = { "GC-4821": 15.00 }; CLAIMABLE = { "GC-1000": 3.25 };
+  cart = []; co = { slot:null, gc:null, code:"", codeErr:"", card:"", exp:"", cvc:"", payErr:"" };
+  view = "menu"; modal = null; drawerOpen = false; orderNo = 1094; lastOrder = null; lineId = 1;
+}
+reset();
+const VARIANTS = [
+  { key:"A", name:"Separate pages: Cart → Checkout → Payment" },
+  { key:"B", name:"Cart drawer + one checkout page" },
+  { key:"C", name:"Everything on one long page" },
+];
+let vi = 1;
+try { const s = localStorage.getItem("sd-checkout-variant"); if (s !== null) vi = +s % 3; } catch (e) {}
+const V = () => VARIANTS[vi].key;
+
+// ---------- Pieces ----------
+function navbar() {
+  return `<div class="navbar bg-base-100 shadow-sm sticky top-0 z-20">
+    <div class="flex-1"><button class="text-xl font-bold text-primary px-2" data-go="menu">🥤 Soda Dream</button></div>
+    <div class="flex-none gap-2">
+      <button class="btn btn-ghost btn-sm" data-go="menu">Menu</button>
+      <span class="btn btn-ghost btn-sm no-animation">Rewards <span class="badge badge-secondary badge-sm">${ACCOUNT.pts} pts</span></span>
+      <button class="btn btn-primary btn-sm" data-cartbtn>🛒 Cart (${count()})</button>
+    </div></div>`;
+}
+function steps(cur) {
+  const s = V() === "A" ? ["Cart","Checkout","Payment","Done"] : V() === "B" ? ["Menu","Checkout","Done"] : ["Menu","Checkout","Done"];
+  return `<ul class="steps w-full mb-4 text-xs">${s.map((x,i) => `<li class="step ${i <= s.indexOf(cur) ? "step-primary" : ""}">${x}</li>`).join("")}</ul>`;
+}
+function menuPage() {
+  const tabs = [{ slug:"all", name:"All" }, ...CATS].map(c => `<a role="tab" class="tab ${menuTab===c.slug?"tab-active font-semibold":""}" data-mtab="${c.slug}">${c.name}</a>`).join("");
+  const list = ITEMS.filter(i => menuTab === "all" || i.cat === menuTab);
+  return `<div class="max-w-6xl mx-auto px-4 py-6">
+    <div class="flex items-center justify-between mb-3"><h1 class="text-3xl font-bold">Menu</h1>
+      <span class="text-xs opacity-60">${afterHours ? "🌙 Ordering closed for today — you can still fill your cart" : "Open until 9:00 PM · earliest pickup 2:30 PM"}</span></div>
+    <div role="tablist" class="tabs tabs-boxed bg-base-100 mb-3 overflow-x-auto flex-nowrap">${tabs}</div>
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">${list.map(i => `
+      <div class="card bg-base-100 shadow-sm ${i.soldOut?"opacity-50":""}">
+        <figure class="bg-gradient-to-br from-pink-100 to-sky-100 h-24 text-5xl">${i.emoji}</figure>
+        <div class="card-body p-3 gap-1">
+          <h3 class="font-semibold leading-tight">${i.name}</h3><p class="text-xs opacity-70">${i.desc}</p>
+          <div class="flex items-center justify-between mt-1"><span class="font-bold">from ${money(i.price)}</span>
+            ${i.soldOut ? `<span class="badge badge-error badge-outline badge-sm">Sold out</span>` : `<button class="btn btn-primary btn-xs" data-item="${i.k}">Add</button>`}</div>
+        </div></div>`).join("")}</div></div>`;
+}
+function addinText(l, c) {
+  return Object.entries(l.addins).filter(([,q])=>q).map(([id,q]) => { const a = addin(id), f = c.freeCount[id]||0;
+    if (a.group === "Bases") return `Base: ${a.name}`;
+    return `+ ${q>1?q+"× ":""}${a.name}${f?` <span class="text-success">(${f===q?"free":f+" free"})</span>`:a.price?` (${money(a.price*q)})`:""}`; }).join(" · ");
+}
+function lineList({ editable=true, redeem=true, compact=false } = {}) {
+  if (!cart.length) return `<div class="text-center opacity-50 py-6 text-sm">Your cart is empty. <button class="link" data-go="menu">Browse the menu</button></div>`;
+  const avail = ACCOUNT.pts - ptsUsed();
+  return `<ul class="divide-y divide-base-200">${cart.map(l => {
+    const it = item(l.item), c = lineCalc(l);
+    const can = redeem && !l.reward ? REWARDS.filter(r => eligible(l, r.k) && avail >= r.pts) : [];
+    return `<li class="py-2 flex gap-3 ${compact?"text-sm":""}">
+      ${compact ? "" : `<div class="w-12 h-12 rounded-lg bg-gradient-to-br from-pink-100 to-sky-100 grid place-items-center text-2xl shrink-0">${it.emoji}</div>`}
+      <div class="flex-1 min-w-0">
+        <button class="text-left w-full ${editable?"hover:bg-base-200 rounded":""}" ${editable?`data-edit="${l.id}"`:""}>
+          <div class="font-medium">${c.qty>1?c.qty+"× ":""}${it.name} <span class="opacity-60 text-sm">${l.size!=="Regular"?l.size:""}</span>${editable?` <span class="text-xs opacity-40">✎</span>`:""}</div>
+          <div class="text-xs opacity-70">${addinText(l, c)}</div></button>
+        ${l.reward ? `<span class="badge badge-secondary badge-sm mt-1">🎁 ${reward(l.reward).name} · −${reward(l.reward).pts} pts</span> ${redeem?`<button class="link text-xs" data-unredeem="${l.id}">remove</button>`:""}` : ""}
+        ${can.map(r => `<button class="btn btn-xs btn-outline btn-secondary mt-1" data-redeem="${l.id}" data-rk="${r.k}">🎁 Use ${r.name} (${r.pts} pts)</button>`).join(" ")}
+      </div>
+      <div class="text-right shrink-0">
+        ${l.reward ? `<div class="line-through opacity-40 text-xs">${money(c.full)}</div>` : ""}<div class="font-semibold">${money(c.total)}</div>
+        ${editable ? `<div class="flex gap-1 justify-end mt-1">${!l.reward?`<button class="btn btn-xs btn-ghost" data-qty="${l.id}" data-d="-1">−</button><button class="btn btn-xs btn-ghost" data-qty="${l.id}" data-d="1">+</button>`:""}<button class="btn btn-xs btn-ghost text-error" data-remove="${l.id}">✕</button></div>` : ""}
+      </div></li>`; }).join("")}</ul>`;
+}
+function totalsBlock(showPay=true) {
+  const t = totals();
+  return `<div class="text-sm space-y-0.5 border-t pt-2">
+    <div class="flex justify-between"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
+    ${t.discount?`<div class="flex justify-between text-success"><span>Rewards</span><span>−${money(t.discount)}</span></div>`:""}
+    <div class="flex justify-between"><span>Tax (8.25%)</span><span>${money(t.tax)}</span></div>
+    <div class="flex justify-between font-bold text-lg"><span>Total</span><span>${money(t.total)}</span></div>
+    ${showPay && t.gcAmt ? `<div class="flex justify-between"><span>🎟 Gift card ${co.gc}</span><span>−${money(t.gcAmt)}</span></div>
+      <div class="flex justify-between font-semibold"><span>Card</span><span>${money(t.card)}</span></div>` : ""}
+    <div class="text-xs opacity-60">You'll earn ${t.earn} pts when you pick up.</div></div>`;
+}
+function pickupSection() {
+  const s = slots();
+  if (!s.length) return `<div class="alert alert-warning text-sm">🌙 Online ordering is closed for today. Opens tomorrow at 7:00 AM. Your cart is saved.</div>`;
+  const shown = showAllSlots ? s : s.slice(0, 8);
+  return `<div class="grid grid-cols-3 sm:grid-cols-4 gap-2">${shown.map(x => `
+      <button class="btn btn-sm h-auto py-1 flex-col gap-0 ${co.slot===x.lbl?"btn-primary":"btn-outline"}" data-slot="${x.lbl}">
+        <span>${x.lbl}</span>${x.left?`<span class="text-[10px] ${co.slot===x.lbl?"":"text-warning"}">${x.left} left</span>`:""}</button>`).join("")}</div>
+    ${s.length > 8 ? `<button class="link text-sm mt-2" data-moreslots>${showAllSlots ? "Show fewer" : `Show ${s.length-8} later times`}</button>` : ""}
+    <p class="text-xs opacity-60 mt-1">Earliest pickup is 15 min from now. Full times are hidden.</p>`;
+}
+function rewardsSection() {
+  const used = ptsUsed(), t = totals();
+  const gcs = Object.entries(GIFTCARDS).filter(([,b]) => b > 0);
+  return `<div class="space-y-3">
+    <div class="flex items-center justify-between bg-secondary/15 rounded-box p-2 text-sm">
+      <span>⭐ <b>${ACCOUNT.pts} pts</b>${used?` · using ${used}`:""}</span>
+      <span class="text-xs opacity-70">${cart.some(l => REWARDS.some(r => eligible(l, r.k))) ? "Tap “Use” on an eligible item" : "Add a 24oz drink or cookie to use a reward"}</span></div>
+    ${V() !== "C" ? `<div class="text-sm">${cart.filter(l => !l.reward && REWARDS.some(r => eligible(l,r.k) && ACCOUNT.pts-used >= r.pts)).map(l => {
+        const r = REWARDS.find(r => eligible(l,r.k)); return `<button class="btn btn-xs btn-outline btn-secondary mr-1 mb-1" data-redeem="${l.id}" data-rk="${r.k}">🎁 ${r.name} on ${item(l.item).name}</button>`; }).join("")}</div>` : ""}
+    <div>
+      <div class="text-xs font-bold uppercase opacity-60 mb-1">Gift cards</div>
+      ${gcs.map(([code,b]) => `<label class="flex items-center justify-between bg-base-200 rounded p-2 mb-1 cursor-pointer">
+        <span class="flex items-center gap-2"><input type="radio" name="gc" class="radio radio-sm radio-primary" ${co.gc===code?"checked":""} data-gc="${code}"> 🎟 ${code}</span>
+        <span class="text-sm">${money(b)} balance${co.gc===code?` → uses ${money(t.gcAmt)}`:""}</span></label>`).join("")}
+      ${co.gc ? `<button class="link text-xs" data-gc="">Don't use a gift card</button>` : ""}
+      <div class="flex gap-2 mt-1"><input class="input input-bordered input-sm flex-1" placeholder="Add a gift card code" value="${co.code}" data-bind="code"><button class="btn btn-sm" data-claim>Add</button></div>
+      ${co.codeErr ? `<div class="text-error text-xs">${co.codeErr}</div>` : ""}
+    </div></div>`;
+}
+function paySection() {
+  const t = totals();
+  const ready = cart.length && co.slot && !afterHours;
+  const cardOk = t.card <= 0 || digits(co.card).length === 16;
+  return `<div class="space-y-2">
+    ${t.card > 0 ? `
+      <div class="border border-base-300 rounded-lg p-3 bg-white">
+        <div class="text-[10px] uppercase tracking-wide opacity-50 mb-1">Card · mock Stripe Payment Element</div>
+        <input class="input input-bordered input-sm w-full mb-2 font-mono" placeholder="1234 1234 1234 1234" value="${co.card}" data-bind="card">
+        <div class="flex gap-2"><input class="input input-bordered input-sm w-1/2 font-mono" placeholder="MM / YY" value="${co.exp}" data-bind="exp"><input class="input input-bordered input-sm w-1/2 font-mono" placeholder="CVC" value="${co.cvc}" data-bind="cvc"></div>
+        <div class="text-[10px] opacity-50 mt-1">Test card 4242 4242 4242 4242 · <button class="link" data-fillcard>fill</button></div>
+      </div>` : `<div class="alert alert-success py-2 text-sm">No card needed — covered by your gift card.</div>`}
+    ${co.payErr ? `<div class="text-error text-sm">${co.payErr}</div>` : ""}
+    <button class="btn btn-primary w-full" data-pay ${ready && cardOk ? "" : "disabled"}>${afterHours ? "Ordering closed for today" : !co.slot ? "Choose a pickup time" : t.card > 0 ? `Pay ${money(t.card)} · pick up ${co.slot}` : `Place order · pick up ${co.slot}`}</button>
+    <p class="text-[11px] opacity-50 text-center">Points and gift card are only charged after your card is approved.</p></div>`;
+}
+const digits = s => (s||"").replace(/\D/g,"");
+function section(n, title, body, done=false) {
+  return `<section class="bg-base-100 rounded-box shadow-sm p-4"><h2 class="font-bold mb-3 flex items-center gap-2">
+    <span class="badge ${done?"badge-success":"badge-primary"}">${done?"✓":n}</span>${title}</h2>${body}</section>`;
+}
+function donePage() {
+  const o = lastOrder;
+  const st = ["Placed","Preparing","Ready","Picked up"];
+  return `<div class="max-w-xl mx-auto px-4 py-8">${steps("Done")}
+    <div class="card bg-base-100 shadow"><div class="card-body text-center items-center">
+      <div class="text-5xl">🎉</div><h1 class="text-2xl font-bold">Order #${o.no} placed!</h1>
+      <p>Pick up at <b>${o.slot}</b> · show your name: <b>Ana</b></p>
+      <ul class="steps w-full my-4 text-xs">${st.map((s,i)=>`<li class="step ${i===0?"step-primary":""}">${s}</li>`).join("")}</ul>
+      <p class="text-xs opacity-60">This page checks for updates every 15 seconds.</p>
+      <div class="w-full text-left text-sm border-t pt-3 mt-2">${o.lines}</div>
+      <div class="w-full text-sm text-left space-y-0.5">${o.pays.map(p=>`<div class="flex justify-between"><span>${p[0]}</span><span>${p[1]}</span></div>`).join("")}</div>
+      <button class="btn btn-primary mt-4" data-go="menu">Back to menu</button></div></div></div>`;
+}
+
+// ---------- Variant pages ----------
+function renderA() {
+  if (view === "cart") return `<div class="max-w-3xl mx-auto px-4 py-6">${steps("Cart")}<h1 class="text-2xl font-bold mb-3">Your cart</h1>
+    <div class="bg-base-100 rounded-box shadow-sm p-4">${lineList()}${totalsBlock(false)}</div>
+    <div class="flex justify-between mt-4"><button class="btn btn-ghost" data-go="menu">← Keep shopping</button><button class="btn btn-primary" data-go="checkout" ${cart.length?"":"disabled"}>Checkout →</button></div></div>`;
+  if (view === "checkout") return `<div class="max-w-3xl mx-auto px-4 py-6">${steps("Checkout")}<h1 class="text-2xl font-bold mb-3">Checkout</h1>
+    <div class="space-y-4">${section(1,"Pickup time", pickupSection(), !!co.slot)}${section(2,"Rewards & gift card", rewardsSection())}</div>
+    <div class="flex justify-between mt-4"><button class="btn btn-ghost" data-go="cart">← Back to cart</button><button class="btn btn-primary" data-go="payment" ${co.slot && !afterHours?"":"disabled"}>Continue to payment →</button></div></div>`;
+  if (view === "payment") return `<div class="max-w-3xl mx-auto px-4 py-6">${steps("Payment")}<h1 class="text-2xl font-bold mb-3">Payment</h1>
+    <div class="grid md:grid-cols-2 gap-4"><div class="bg-base-100 rounded-box shadow-sm p-4"><div class="text-sm mb-2">Pickup <b>${co.slot}</b> · <button class="link" data-go="checkout">change</button></div>${lineList({ editable:false, redeem:false, compact:true })}${totalsBlock()}</div>
+    <div class="bg-base-100 rounded-box shadow-sm p-4">${paySection()}</div></div>
+    <button class="btn btn-ghost mt-4" data-go="checkout">← Back</button></div>`;
+  if (view === "done") return donePage();
+  return menuPage();
+}
+function renderB() {
+  if (view === "checkout") {
+    return `<div class="max-w-6xl mx-auto px-4 py-6">${steps("Checkout")}
+      <div class="flex items-center justify-between mb-3"><h1 class="text-2xl font-bold">Checkout</h1><button class="btn btn-ghost btn-sm" data-go="menu">← Back to menu</button></div>
+      <div class="grid lg:grid-cols-5 gap-4">
+        <div class="lg:col-span-3 space-y-4">
+          ${section(1,"Pickup time", pickupSection(), !!co.slot)}
+          ${section(2,"Rewards & gift card", rewardsSection())}
+          ${section(3,"Pay", paySection())}
+        </div>
+        <aside class="lg:col-span-2 bg-base-100 rounded-box shadow-md p-4 lg:sticky lg:top-20 self-start">
+          <div class="flex justify-between items-center mb-1"><h2 class="font-bold">Your order</h2><span class="text-sm">${co.slot ? `🕑 ${co.slot}` : `<span class="opacity-50">no pickup time yet</span>`}</span></div>
+          ${lineList({ redeem:false, compact:true })}${totalsBlock()}</aside>
+      </div></div>`;
+  }
+  if (view === "done") return donePage();
+  return menuPage();
+}
+function renderC() {
+  if (view === "checkout") {
+    return `<div class="max-w-xl mx-auto px-4 py-6">${steps("Checkout")}
+      <h1 class="text-2xl font-bold mb-3">Your order</h1>
+      <div class="space-y-4">
+        <section class="bg-base-100 rounded-box shadow-sm p-4">${lineList()}<button class="btn btn-ghost btn-sm mt-2" data-go="menu">+ Add more items</button></section>
+        <section class="bg-base-100 rounded-box shadow-sm p-4"><h2 class="font-bold mb-2">Pickup time</h2>${pickupSection()}</section>
+        <section class="bg-base-100 rounded-box shadow-sm p-4"><h2 class="font-bold mb-2">Rewards & gift card</h2>${rewardsSection()}</section>
+        <section class="bg-base-100 rounded-box shadow-sm p-4">${totalsBlock()}</section>
+        <section class="bg-base-100 rounded-box shadow-sm p-4"><h2 class="font-bold mb-2">Payment</h2>${paySection()}</section>
+      </div></div>`;
+  }
+  if (view === "done") return donePage();
+  return menuPage();
+}
+function drawerHtml() {
+  if (V() !== "B" || !drawerOpen || view !== "menu") return "";
+  const t = totals();
+  return `<div class="fixed inset-0 z-50 bg-black/30 flex justify-end" data-drawerbg>
+    <aside class="w-full max-w-sm bg-base-100 h-full flex flex-col shadow-xl">
+      <div class="flex justify-between items-center p-4 border-b"><h2 class="font-bold text-lg">🛒 Your cart (${count()})</h2><button class="btn btn-sm btn-circle btn-ghost" data-closedrawer>✕</button></div>
+      <div class="flex-1 overflow-y-auto p-4">${lineList({ redeem:false })}</div>
+      <div class="p-4 border-t space-y-2">
+        <div class="flex justify-between font-bold"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
+        <p class="text-xs opacity-60">Pickup time, rewards, and tax on the next page.</p>
+        <button class="btn btn-primary w-full" data-go="checkout" ${cart.length?"":"disabled"}>Checkout →</button>
+        <button class="btn btn-ghost w-full btn-sm" data-closedrawer>Keep browsing</button>
+      </div></aside></div>`;
+}
+
+// ---------- Modal ----------
+function openItem(k) {
+  const it = item(k); if (it.soldOut) return;
+  modal = { item:k, size: sizesFor(it)[Math.min(1, sizesFor(it).length-1)].k, addins:{}, editId:null };
+  if (!groupsFor(it).length && sizesFor(it).length === 1) { addToCart(); return; }
+  render();
+}
+function modalHtml() {
+  if (!modal) return "";
+  const it = item(modal.item), errs = addinErrors(modal.item, modal.addins), preview = lineCalc({ ...modal, qty:1, reward:null });
+  return `<div class="fixed inset-0 z-[60] bg-black/40 grid place-items-center p-4" data-modalbg>
+    <div class="card bg-base-100 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto"><div class="card-body p-5">
+      <h3 class="text-xl font-bold">${it.emoji} ${it.name}</h3>
+      <div class="join">${sizesFor(it).map(s => `<button class="join-item btn btn-sm ${modal.size===s.k?"btn-primary":""}" data-msize="${s.k}">${s.k} · ${money(it.price+s.d)}</button>`).join("")}</div>
+      ${groupsFor(it).map(g => { const rule = GROUP_RULES[g];
+        const head = `<div class="text-xs font-bold uppercase opacity-60 mt-2">${g}${rule?` <span class="badge badge-sm badge-ghost normal-case">required</span>`:""}</div>`;
+        if (rule) return head + `<div class="flex flex-wrap gap-1">${ADDINS.filter(a=>a.group===g).map(a => `<button class="btn btn-xs ${modal.addins[a.id]?"btn-secondary":"btn-outline"}" data-mpick="${a.id}">${a.name}</button>`).join("")}</div>`;
+        return head + `<div class="grid grid-cols-2 gap-1">${ADDINS.filter(a=>a.group===g).map(a => { const q = modal.addins[a.id]||0;
+          return `<div class="flex items-center justify-between rounded px-2 py-1 text-sm ${a.soldOut?"opacity-40":q?"bg-primary/10":"bg-base-200"}"><span>${a.name} <span class="opacity-60 text-xs">${a.soldOut?"(sold out)":a.price?"+"+money(a.price):"free"}</span></span>
+            ${a.soldOut?"":`<span class="flex items-center gap-1"><button class="btn btn-xs btn-circle" data-maddin="${a.id}" data-d="-1">−</button>${q}<button class="btn btn-xs btn-circle" data-maddin="${a.id}" data-d="1">+</button></span>`}</div>`; }).join("")}</div>`; }).join("")}
+      ${errs.length ? `<div class="text-error text-sm">${errs.join(" ")}</div>` : ""}
+      <div class="flex items-center justify-between mt-3"><span class="font-bold">${money(preview.full)}</span>
+        <div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-mcancel>Cancel</button><button class="btn btn-primary btn-sm" data-madd ${errs.length?"disabled":""}>${modal.editId?"Save":"Add to cart"}</button></div></div>
+    </div></div></div>`;
+}
+function addToCart() {
+  const a = Object.fromEntries(Object.entries(modal.addins).filter(([,q])=>q));
+  if (modal.editId) { const l = cart.find(x => x.id === modal.editId); Object.assign(l, { size:modal.size, addins:a }); if (l.reward && !eligible(l, l.reward)) l.reward = null; }
+  else {
+    const it = item(modal.item);
+    cart.push({ id: lineId++, item:modal.item, size:modal.size, addins:a, qty:1, reward:null });
+    toast = `Added ${it.name}`; setTimeout(() => { toast = ""; render(); }, 1800);
+    if (V() === "B") drawerOpen = true;
+  }
+  modal = null; render();
+}
+let toast = "";
+
+// ---------- Place order — place_online_order() stand-in ----------
+function pay() {
+  const t = totals();
+  if (t.card > 0 && !digits(co.card).startsWith("4242")) { co.payErr = "Your card was declined (mock). Use 4242 4242 4242 4242."; render(); return; }
+  ACCOUNT.pts -= ptsUsed();
+  if (co.gc) GIFTCARDS[co.gc] = Math.round((GIFTCARDS[co.gc] - t.gcAmt)*100)/100;
+  const pays = [];
+  if (t.gcAmt) pays.push([`🎟 Gift card ${co.gc}`, money(t.gcAmt)]);
+  if (t.card > 0) pays.push(["💳 Card ••4242", money(t.card)]);
+  pays.push(["Total", money(t.total)]);
+  lastOrder = { no: orderNo++, slot: co.slot, pays, lines: lineList({ editable:false, redeem:false, compact:true }) };
+  cart = []; co = { slot:null, gc:null, code:"", codeErr:"", card:"", exp:"", cvc:"", payErr:"" }; view = "done"; render();
+}
+
+// ---------- Render ----------
+function render() {
+  const f = document.activeElement, fk = f && f.dataset ? f.dataset.bind : null, pos = f && f.selectionStart;
+  const body = V() === "A" ? renderA() : V() === "B" ? renderB() : renderC();
+  document.getElementById("app").innerHTML = navbar() + body +
+    (toast && V() !== "B" ? `<div class="toast toast-top toast-end z-50 mt-14"><div class="alert alert-success py-2 text-sm">✓ ${toast} · <button class="link" data-cartbtn>View cart (${count()})</button></div></div>` : "");
+  document.getElementById("overlay").innerHTML = drawerHtml() + modalHtml();
+  document.getElementById("variantLabel").textContent = `${V()} · ${VARIANTS[vi].name}  (${vi+1}/3)`;
+  if (fk) { const el = document.querySelector(`[data-bind="${fk}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos,pos); } catch(_){} } }
+  const t = totals();
+  document.getElementById("state").textContent =
+`STATE   variant=${V()} view=${view}${V()==="B"?` drawer=${drawerOpen?"open":"closed"}`:""} afterHours=${afterHours}
+cart    Order(status=cart, customer=Ana) · ${cart.map(l => `${item(l.item).name} ${l.size}${l.reward?" 🎁":""}`).join(", ") || "—"}
+choose  pickup=${co.slot || "—"} · gift card=${co.gc || "—"} · points using ${ptsUsed()} of ${ACCOUNT.pts}
+totals  ${money(t.subtotal)} − ${money(t.discount)} + tax ${money(t.tax)} = ${money(t.total)} · gift card ${money(t.gcAmt)} · PaymentIntent amount ${money(Math.max(0,t.card))}
+${lastOrder ? `last    Order #${lastOrder.no} placed for ${lastOrder.slot}` : ""}`;
+}
+function setVariant(n) { vi = (n+3)%3; view = "menu"; drawerOpen = false; modal = null; try { localStorage.setItem("sd-checkout-variant", vi); } catch(e){} render(); }
+
+// ---------- Events ----------
+document.addEventListener("input", e => {
+  const b = e.target.dataset.bind; if (!b) return;
+  co[b] = e.target.value; if (b === "code") co.codeErr = ""; if (b === "card") { co.payErr = ""; render(); }
+});
+document.addEventListener("change", e => { if (e.target.dataset.gc !== undefined) { co.gc = e.target.dataset.gc || null; render(); } });
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t.hasAttribute && t.hasAttribute("data-modalbg")) { modal = null; render(); return; }
+  if (t.hasAttribute && t.hasAttribute("data-drawerbg")) { drawerOpen = false; render(); return; }
+  const el = t.closest("button,a,input[type=radio]"); if (!el) return;
+  const d = el.dataset;
+  if (d.go) { view = d.go; drawerOpen = false; window.scrollTo({ top:0 }); render(); }
+  else if (el.hasAttribute("data-cartbtn")) { if (V()==="A") view = "cart"; else if (V()==="B") { view = "menu"; drawerOpen = true; } else view = "checkout"; render(); }
+  else if (el.hasAttribute("data-closedrawer")) { drawerOpen = false; render(); }
+  else if (d.mtab) { menuTab = d.mtab; render(); }
+  else if (d.item) openItem(d.item);
+  else if (d.edit) { const l = cart.find(x => x.id === +d.edit); modal = { item:l.item, size:l.size, addins:{ ...l.addins }, editId:l.id }; render(); }
+  else if (d.msize) { modal.size = d.msize; render(); }
+  else if (d.mpick) { ADDINS.filter(a => a.group === addin(d.mpick).group).forEach(a => delete modal.addins[a.id]); modal.addins[d.mpick] = 1; render(); }
+  else if (d.maddin) { modal.addins[d.maddin] = Math.max(0, Math.min(5, (modal.addins[d.maddin]||0) + +d.d)); render(); }
+  else if (el.hasAttribute("data-mcancel")) { modal = null; render(); }
+  else if (el.hasAttribute("data-madd")) addToCart();
+  else if (d.qty) { const l = cart.find(x => x.id === +d.qty); l.qty = Math.max(1, l.qty + +d.d); render(); }
+  else if (d.remove) { cart = cart.filter(l => l.id !== +d.remove); render(); }
+  else if (d.redeem) { cart.find(x => x.id === +d.redeem).reward = d.rk; render(); }
+  else if (d.unredeem) { cart.find(x => x.id === +d.unredeem).reward = null; render(); }
+  else if (d.slot) { co.slot = d.slot; render(); }
+  else if (el.hasAttribute("data-moreslots")) { showAllSlots = !showAllSlots; render(); }
+  else if (el.tagName === "BUTTON" && d.gc !== undefined) { co.gc = d.gc || null; render(); }
+  else if (el.hasAttribute("data-claim")) {
+    const c = co.code.trim().toUpperCase();
+    if (CLAIMABLE[c] != null) { GIFTCARDS[c] = CLAIMABLE[c]; delete CLAIMABLE[c]; co.gc = c; co.code = ""; co.codeErr = ""; }
+    else if (GIFTCARDS[c] != null) co.codeErr = "That card is already on your account.";
+    else co.codeErr = "Code not found, or it belongs to another account.";
+    render();
+  }
+  else if (el.hasAttribute("data-fillcard")) { co.card = "4242 4242 4242 4242"; co.exp = "12 / 28"; co.cvc = "123"; co.payErr = ""; render(); }
+  else if (el.hasAttribute("data-pay")) pay();
+});
+document.getElementById("afterHours").onchange = e => { afterHours = e.target.checked; co.slot = null; render(); };
+document.getElementById("reset").onclick = () => { reset(); document.getElementById("afterHours").checked = false; afterHours = false; render(); };
+document.getElementById("prev").onclick = () => setVariant(vi - 1);
+document.getElementById("next").onclick = () => setVariant(vi + 1);
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (modal) modal = null; else drawerOpen = false; render(); return; }
+  if (["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (e.key === "ArrowLeft") setVariant(vi - 1);
+  if (e.key === "ArrowRight") setVariant(vi + 1);
+});
+render();
+</script>
+</body>
+</html>

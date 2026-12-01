@@ -28,6 +28,53 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-11-30 — Grilled workflows, UI, and architecture; prototyped five screens; rewrote the PRD
+
+### Prompts
+1. `/grill-me @project-idea.md`
+2. d
+3. what are the pros and cons of choosing a vs b
+4. B, plain form and query function
+5. `/prototype` prototype the ui for these options. Include an all tab in C.
+6. Can we try C's tabs with A's card grid
+7. I like D. I do feel that the search bar looks too big. Is there a different way we can style this?
+8. D1
+9. b
+10. C, model methods plus services
+11. B, four apps
+12. C, mixed by purpose
+13. C, views plus model and service checks
+14. B
+15. a
+16. A, record register payments
+17. B, HTMX polling
+18. `/prototype` prototype the ui for each of these options
+19. I like B the most, but I feel like it is missing something. What changes could we make to B to enhance it or make it flow better?
+20. add all the starred items as B2
+21. Go with B2
+22. A, refund everything automatically
+23. `/prototype` the ui for these options
+24. I like B. What can we do to enhance it? I think we also need a build your own option.
+25. A, and add all the starred items as B2
+26. B2
+27. A, and yes run git init.
+28. I like C. Can we still fix the second gap the way you suggested?
+29. B and A, allow after-hours carts
+30. `/prototype` the ui for these options
+31. C
+32. `/prototype` I agree with the rules. Can you prototype the UI for these choices
+33. B. The only change I would make is that I would want the banner showing the number of points to be part of the rewards button.
+34. If we go with B for now, can we swap to A later?
+35. B, a seed_demo command
+36. a
+37. `/to-prd`
+38. Update PROMPTS.md
+
+### Summary
+- **Outcome:** Settled 23 decisions on everything beyond the data models: search/sort/filter/pagination on both the customer menu and the staff order history (plain form plus query function); model methods plus services; four apps; mixed CBVs and FBVs; three-layer access control; Stripe Payment Element with a faked gateway; deducting gift card and points only after the card succeeds; recording register payments in-store; HTMX polling; automatic refunds on cancel; test-first for logic and access rules; simulated SMS phone verification; a 15-minute lead time with today-only booking; custom `/manage/` pages plus Django admin; a `seed_demo` command; and running locally only. Built five clickable Tailwind/DaisyUI prototypes in `prototypes/` (customer menu → D1, staff board → B2, in-store POS → B2, customer checkout → C, customer account → B with the points count inside the Rewards button), each with its decision noted at the top. Added new fields (cancel reason, customer name, line notes, popular flag, add-in min/max choices, phone verification fields, lead-time and upcoming-window settings) and Build Your Own with a required base. Ran `git init` and made the first commit (`2b90467`) of the planning files, with a `.gitignore`. Rewrote `prd/soda-dream.md` (91 user stories) to combine both sessions. No application code was written.
+- **Deviations:** Chose search/sort/filter/pagination on both lists (D) over the staff list only (B). Asked for the pros and cons of django-filter versus a plain form before choosing the plain form. Combined menu prototypes (C's tabs with A's grid), then asked for a smaller search bar (D1). Chose to show sold-out items faded (B) over hiding them (A), which changes the written business rule. Chose Stripe Payment Element (B) over Stripe Checkout (A). Asked for improvements to the staff board and POS, and requested a Build Your Own option. Chose a simulated text code (C) over confirming at the counter (B), but kept the POS "confirm name" fix. Chose a one-page checkout (C) over the cart drawer (B). Chose separate account pages (B) over tabs (A), with the points count moved into the Rewards button. Asked whether Django admin (B) could later become custom pages (A). Chose local only (A) over "build for local, deploy later" (C). Requested prototypes five times instead of choosing from text.
+- **Sideways:** `prd/soda-dream.md` from the previous session was missing (the `prd/` folder was empty), and the 11 open-question fixes it held can't be recovered; the new PRD says so. The project wasn't a git repository even though the requirements want TDD shown in commits; this was found at the start and fixed in Q16. The user's answer to Q4 skipped the add-to-cart and checkout re-check question, and Claude treated those checks as agreed. The user's answer to Q9 skipped both follow-ups, so Claude asked them again as Q10 and Q11. Claude chose some details itself, accepted without comment: bases don't count toward a reward's free add-ins, sold-out items keep their place and still count in totals, and America/Chicago is the time zone. After the user chose "local only" (A), Claude kept the "Stripe keys missing" fallback message from option C and flagged it for the user to drop if they wanted. Claude opened each prototype in the browser but never checked how it looked itself, and said so each time. The prototype files changed after the first commit, and they and the new PRD aren't committed yet.
+
 ## 2026-11-28 — Grilled the data model design for Soda Dream and wrote the PRD
 
 ### Prompts
