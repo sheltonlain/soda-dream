@@ -28,6 +28,22 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-11-30 — Compared Square's sandbox with Stripe test mode; made the payment gateway processor-neutral
+
+### Prompts
+1. `/research` Research Square and compare the pros and cons of using it's demo version vs Stripe for this project
+2. Would it be difficult to switch from Stripe to Square for this project or in the future?
+3. *(rejected Claude's PowerShell command)* What can you do instead?
+4. Option 1
+5. yes, add those two rules to the PRD
+6. Based on your research findings, would you recommend Stripe or Square?
+7. Update PROMPTS.md, then commit and push
+
+### Summary
+- **Outcome:** A background agent researched Square's Sandbox against primary sources (Square's own docs, GitHub repos, pricing pages, blog, and one staff-answered forum thread) and wrote `research/square-vs-stripe-demo-payments.md`. It reused the Stripe facts from `research/stripe-demo-payments.md`. Its recommendation is to stay with Stripe test mode. Square's one real advantage is a simpler checkout: the server charges the card and places the order in one request, with no redirect. Its drawbacks for this project are refunds that come back `PENDING` (and a Sandbox bug, confirmed by Square staff in September 2026, that leaves them stuck there), no equivalent of `stripe listen` for testing webhooks, and losing the Stripe-based PRD work. Claude searched the repo and found that Stripe appears only in the PRD and prototypes, so switching now would be cheap, and the planned gateway module keeps a later switch manageable. Two rules were added to the PRD's checkout section. First, the gateway's interface is processor-neutral, and Stripe objects and errors never leave it. Second, a refund result can be `succeeded`, `pending`, or `failed`; a pending refund lets the cancel go ahead, and only a failed one stops it. Claude recommended Stripe unless an instructor requires Square. No application code was written.
+- **Deviations:** The user asked follow-up questions about switching cost and a final recommendation before committing. They chose option 1 (read-only file search) after rejecting a shell command, and accepted both suggested PRD rules as written.
+- **Sideways:** Claude's first attempt to check the repo used a PowerShell command (`git ls-files` plus `Select-String`), and the user rejected it. Claude offered three alternatives and used the read-only Grep tool instead. One Grep call failed because ripgrep doesn't accept `{a,b}` brace groups mixing paths in `glob`, so Claude searched each path separately. Claude decided by itself that a pending refund lets the cancel go ahead, said so, and offered to change it. A pending refund that later fails won't be noticed by the app. The research agent couldn't verify several items, which are listed in the file: whether Square signup asks for business, SSN, or bank details; whether the Sandbox refund bug is fixed; which PCI SAQ level Square's card form qualifies for; the current `squareup` version; and two Stripe details (skipping the redirect for cards that don't need 3D Secure, and how long refunds take in test mode). This session started after a `/clear`, so prompts from before it aren't recorded here.
+
 ## 2026-11-30 — Researched Stripe test payments for Django; made checkout completion webhook-ready
 
 ### Prompts
