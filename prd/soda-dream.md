@@ -163,7 +163,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - **MenuItem:** category; description; photo; sold-out flag; active (archive) flag; popular flag; many-to-many to the add-in categories it allows.
 - **Size:** a shared list with display order. **MenuItemSize:** a through model (item, size, price). Order lines point at a MenuItemSize.
 - **AddInCategory:** name; minimum and maximum choices (Bases = exactly 1; others optional and unlimited). **AddIn:** category (one-to-many, PROTECT); price (flat across sizes); sold-out flag; active flag.
-- **Order:** status (cart, placed, preparing, ready, picked_up, cancelled); order type (online or in-store); placed-by user; optional rewards account; customer name; pickup time (a plain field, null for in-store); snapshots of subtotal, discount total, tax, and total. Each user has at most one cart-status order, enforced by a database constraint. A custom manager hides carts from staff lists.
+- **Order:** status (cart, placed, preparing, ready, picked_up, cancelled); order type (online or in-store); placed-by user; optional rewards account; customer name; pickup time (a plain field, null for in-store); snapshots of subtotal, discount total, tax, and total; while a cart, the gift card chosen at checkout (optional). Each user has at most one cart-status order, enforced by a database constraint. A custom manager hides carts from staff lists.
 - **OrderItem:** order; MenuItemSize; quantity; unit price at purchase; optional reward item and points spent; optional note (up to 60 characters).
 - **OrderItemAddIn:** a through model with quantity, price at purchase, name at purchase, and free quantity.
 - **OrderStatusChange:** order; from and to status; changed-by user; timestamp; reason (required when cancelling).
@@ -190,10 +190,11 @@ Everything customer-related is tied to a rewards account identified by a unique 
 
 ### Online checkout and payment flow
 - One single-column checkout page: editable cart → pickup time → rewards and gift card → totals → payment. Each section is an HTMX partial, and totals and the Pay button update as choices change.
+- Every checkout choice is saved on the cart order as it's made: pickup time on the order, rewards on the order lines (reward item and points spent), and the chosen gift card on the order. Nothing is kept only in the session or the form. Completing payment needs only the order, so the same completion code works without the customer's browser session.
 - Clicking Pay re-validates the cart and creates or updates a Stripe PaymentIntent for the amount left after rewards and the gift card. If nothing is left to pay, Stripe is skipped.
 - The Stripe Payment Element runs in the page. Its return URL triggers server-side verification: the PaymentIntent succeeded, the amount matches, and it belongs to this cart. Only then does the place-online-order service run.
 - That service re-checks sold-out items, slot capacity, the gift card balance, and the points balance inside one transaction. It then writes all ledger rows, Payments, and the status change together. If anything fails after the card was charged, the card is refunded automatically and the customer sees a message.
-- A Payment that already exists with the same processor ID makes the completion page idempotent: no double placement on reload.
+- Completion is idempotent and safe under concurrent requests (reload, double-click, or a later webhook). The place-online-order service locks the cart order row (`select_for_update()`) at the start of its transaction. If the order is no longer a cart, it does nothing and the completion page shows the existing order. An existing Payment with the same processor ID is a secondary check. There's no plain unique constraint on processor ID, because refund rows are negative Payments that reuse the same Stripe ID.
 - All Stripe calls go through a small gateway module, which tests replace with a fake. If Stripe keys aren't configured, checkout shows a message and gift-card-only orders still work.
 
 ### Cancellation
@@ -228,7 +229,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 ## Out of Scope
 
 - Real SMS delivery (verification logic is real; delivery is simulated through the console).
-- Stripe webhooks. If a customer closes the tab after paying but before the redirect, the order isn't placed. This is a known, documented gap, and webhooks are the fix.
+- Stripe webhooks (stretch goal). If a customer closes the tab after paying but before the redirect, the order isn't placed. This is a known, documented gap, and a `payment_intent.succeeded` webhook is the fix. Saving checkout choices on the order and locking the order row during completion are in scope now, so a webhook can be added later without changing the checkout logic. See `research/stripe-demo-payments.md`, section 9.
 - Selling gift cards online (the models are prepared: optional order on Payment, and a reserved purchase transaction type).
 - Merging two existing rewards accounts.
 - Booking pickups on future days.
@@ -246,5 +247,5 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - This PRD combines two planning sessions: the data model session (2026-11-28) and the workflow, UI, and architecture session (2026-11-30). The earlier PRD file was missing from the repository, so this document replaces it.
 - UI directions were chosen from clickable prototypes kept in the prototypes folder (customer menu D1, staff board B2, POS B2, customer checkout C, customer account B). Each prototype file records the decision and why at the top. Prototypes are throwaway references, not code to reuse.
 - The earlier session listed 11 open questions with proposed fixes that were never confirmed. Their content isn't recoverable, but the main risks they likely covered (rewards account takeover, cancel refunds, slot races, sold-out items during checkout, double placement on reload) are resolved by decisions in this PRD.
-- Be upfront in the project write-up that SMS delivery is simulated and that webhooks are deliberately left out, so graders read them as decisions rather than gaps.
+- Be upfront in the project write-up that SMS delivery is simulated and that webhooks are deliberately left out as a stretch goal (unless built), so graders read them as decisions rather than gaps.
 - Admin screens split between custom pages and Django admin can move later without changing models or validation, because the rules live in model `clean()` methods and shared forms.
