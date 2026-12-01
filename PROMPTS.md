@@ -28,6 +28,18 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-11-30 — Wrote CLAUDE.md; fixed .gitignore so .env.example can be committed
+
+### Prompts
+1. Write CLAUDE.md and include the tech stack and key architecture designs. We want to keep this document concise, to the point, and not verbose. Include only necessary information that cannot be easily determined by reading the codebase.
+2. Is everything in payments truly necessary, or is this something we could change our mind about as we go through TDD? Also yes, make that fix
+3. Yes, good rule of thumb. Update PROMPTS.md, then commit and push to main
+
+### Summary
+- **Outcome:** There's no application code yet, so Claude built `CLAUDE.md` (about 45 lines) from the PRD, the plan, the data-model export, and `PROMPTS.md`. It covers the tech stack (uv only), where logic lives, the three access-control layers, the cart stored as an Order, price snapshots, ledgers, the list/HTMX pattern, payments, and the workflow rules (TDD commit order, pre-commit checks, `seed_demo`, PROMPTS.md). It points to the PRD and plan for details instead of copying them. Claude added one rule that isn't in the PRD, using `Decimal` for all money, and said so. While reading, Claude found that `.gitignore`'s `.env.*` also ignored `.env.example`, which the plan says to commit. With the user's OK, it added `!.env.example`.
+- **Deviations:** The user questioned whether all the payment rules belonged in CLAUDE.md. Claude agreed that some of them were implementation details tests should pin down, and trimmed the section to goals and boundaries: the gateway module with a fake in tests, checkout choices saved on the order, placement safe to repeat with no charge for an order that can't be made, gift-card checkout without Stripe keys, and webhooks/SMS out of scope. It cut `select_for_update()`, the three refund statuses, the no-unique-processor-ID note, and the gateway's API shape (all still in the PRD). The user adopted the rule of thumb: CLAUDE.md holds goals and boundaries; exact rules belong in tests.
+- **Sideways:** The first draft listed `select_for_update()` as a required rule, but Django silently ignores it on SQLite. Tests need to guard against double placement with a status check inside the transaction instead. That was caught only when the user pushed back on the payments section. This session started after a `/clear`, so prompts from before it aren't recorded here.
+
 ## 2026-11-30 — Broke the PRD into a 23-phase tracer-bullet implementation plan
 
 ### Prompts

@@ -16,6 +16,7 @@ staticfiles/
 # Secrets (Stripe keys, SECRET_KEY, etc.)
 .env
 .env.*
+!.env.example
 
 # Tailwind CLI build output / binaries
 .django_tailwind_cli/
