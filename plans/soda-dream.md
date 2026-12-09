@@ -45,11 +45,11 @@ A running Django project with the four apps, the custom User with a `role` field
 
 ### Acceptance criteria
 
-- [ ] Custom User exists in the first migration; `role` defaults to customer.
-- [ ] Users can log in and out; logged-out access to a protected page redirects to login.
-- [ ] A customer gets 403 on the staff placeholder; an employee gets 403 on the manage placeholder; an admin can open both.
-- [ ] Only admins have `is_staff`; an admin can change a user's role in Django admin.
-- [ ] `pytest` and `ruff check` pass; Tailwind builds; secrets read from `.env`, and `.env.example` lists variable names.
+- [x] Custom User exists in the first migration; `role` defaults to customer.
+- [x] Users can log in and out; logged-out access to a protected page redirects to login.
+- [x] A customer gets 403 on the staff placeholder; an employee gets 403 on the manage placeholder; an admin can open both.
+- [x] Only admins have `is_staff`; an admin can change a user's role in Django admin.
+- [x] `pytest` and `ruff check` pass; Tailwind builds; secrets read from `.env`, and `.env.example` lists variable names.
 
 ---
 

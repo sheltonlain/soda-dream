@@ -20,6 +20,7 @@ staticfiles/
 
 # Tailwind CLI build output / binaries
 .django_tailwind_cli/
+assets/css/tailwind.css
 
 # Local tool settings
 .claude/settings.local.json

@@ -23,6 +23,7 @@ Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) 
   1. Shared role helper behind a decorator and mixin: logged out → login redirect, wrong role → 403.
   2. `visible_to(user)` querysets on orders, gift cards, points: not yours → 404.
   3. Models/services take the acting user and raise `PermissionDenied`.
+- Role checks: `accounts.permissions` (`role_required` / `RoleRequiredMixin`, `STAFF_ROLES` / `ADMIN_ROLES`). `is_staff` and `is_superuser` are derived from `role` in `User.save()`; never set them directly.
 - Cart = `Order` with status `cart` (one per user, DB constraint). The POS ticket is also a cart (`in_store`, one per employee). The default staff-facing manager hides carts.
 - Status changes go only through the single status-change method (forward-only, writes `OrderStatusChange`).
 - Snapshot prices, names, and totals onto order rows at placement. Receipts must never change.
@@ -40,7 +41,8 @@ Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) 
 
 ## Workflow
 
-- TDD: tests first for model methods, services, query functions. View tests for access rules (redirect/403/404) and HTMX partials. Commit red, then green, separately.
+- TDD: tests first for model methods, services, query functions. View tests for access rules (redirect/403/404) and HTMX partials.
+- Commit each plan phase as one whole commit ("Implement <feature> phase <N>"), not separate red/green commits.
 - Before committing: `uv run pytest` and `uv run ruff check`.
 - Secrets come from `.env`; keep `.env.example` committed with variable names only.
 - `seed_demo` (built on the test factories) is extended in every phase so each phase can be demoed.

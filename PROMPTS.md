@@ -28,6 +28,23 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Implemented phase 1: project skeleton, custom User, roles, login/logout
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 1
+2. approved, go ahead
+3. Yes, go ahead
+4. yes, move on to behavior 2
+5. yes, go ahead
+6. Proceed
+7. manual checks pass, go ahead
+8. yes add the CLAUDE.md line, update PROMPTS.md. Commit each phase as a whole and change CLAUDE.md to reflect this decision
+
+### Summary
+- **Outcome:** Claude set up the project from nothing: the uv project, the `config` settings package (reads `.env`, America/Chicago time zone), the four apps, and the custom `User` with `role` in `accounts/0001_initial`. It also added factories and pytest fixtures, Ruff config, Tailwind + DaisyUI via django-tailwind-cli (official CLI with the daisyUI plugin), django-htmx, a base layout with the customer navbar shell, the login and logout pages, a placeholder staff board (function view), and a placeholder manage page (class view). Through TDD, the user approved two behaviors. (1) Role-based access: one `check_role` helper sits behind the `role_required` decorator and `RoleRequiredMixin`. Logged-out users are redirected to login with `next`, and the wrong role gets 403. (2) `is_staff` follows `role` on every save. The phase ended with 18 tests passing and Ruff clean. The user confirmed the manual browser checks, and all five Phase 1 criteria were ticked.
+- **Deviations:** The user accepted every proposal without changes. Claude asked the user to approve making the "Staff status" checkbox read-only in Django admin, and the user agreed. At the end, the user chose one commit per phase instead of separate red/green commits and asked Claude to record that in CLAUDE.md. The user also approved adding a CLAUDE.md line about the role helpers and the derived `is_staff`/`is_superuser`.
+- **Sideways:** (1) A plain test showed that an admin-role user could open Django admin but couldn't change anything, because they had no model permissions. Claude fixed this by also deriving `is_superuser` from `role`, making that checkbox read-only too, and adding a `create_superuser` that sets `role=admin`. Without that last part, the new rule would have locked `createsuperuser` users out. The initial migration was regenerated before it was ever committed. (2) `ruff format` rewrote Python code blocks inside `research/stripe-demo-payments.md`. Claude saw the unexpected change in `git status`, restored the file, and excluded `*.md` from Ruff. (3) django-tailwind-cli warned that loading daisyUI through tailwind-cli-extra is deprecated, so Claude switched to `TAILWIND_CLI_DAISY_UI_SOURCE = "plugin"` and dropped the `cupcake` theme, which the default plugin build doesn't include. (4) PowerShell wrote `.env` with a UTF-8 BOM, which would have broken the first variable. Claude rewrote the file without the BOM before anything read it.
+
 ## 2026-11-30 — Wrote CLAUDE.md; fixed .gitignore so .env.example can be committed
 
 ### Prompts

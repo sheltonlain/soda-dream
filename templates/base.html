@@ -1,0 +1,51 @@
+{% load tailwind_cli django_htmx %}<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Soda Dream{% endblock %}</title>
+  {% tailwind_css %}
+  {% htmx_script %}
+</head>
+<body class="min-h-screen bg-base-200" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <nav class="navbar bg-base-100 shadow-sm px-4">
+    <div class="flex-1">
+      <a href="{% url 'menu:index' %}" class="text-xl font-bold">Soda Dream</a>
+    </div>
+    <div class="flex items-center gap-1">
+      {% if user.is_authenticated and user.is_employee_or_admin %}
+        <a href="{% url 'orders:staff_board' %}" class="btn btn-ghost btn-sm">Board</a>
+        {% if user.role == "admin" %}
+          <a href="{% url 'menu:manage_home' %}" class="btn btn-ghost btn-sm">Manage</a>
+          <a href="{% url 'admin:index' %}" class="btn btn-ghost btn-sm">Django admin</a>
+        {% endif %}
+      {% else %}
+        <a href="{% url 'menu:index' %}" class="btn btn-ghost btn-sm">Menu</a>
+        {# Orders, Rewards, Account, and Cart are wired up in later phases. #}
+        <span class="btn btn-ghost btn-sm btn-disabled">Orders</span>
+        <span class="btn btn-ghost btn-sm btn-disabled">Rewards</span>
+        <span class="btn btn-ghost btn-sm btn-disabled">Account</span>
+        <span class="btn btn-ghost btn-sm btn-disabled">Cart</span>
+      {% endif %}
+      {% if user.is_authenticated %}
+        <span class="text-sm opacity-70 mx-2">{{ user.get_username }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline btn-sm">Log out</button>
+        </form>
+      {% else %}
+        <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-sm">Log in</a>
+      {% endif %}
+    </div>
+  </nav>
+
+  <main class="max-w-6xl mx-auto p-4">
+    {% if messages %}
+      {% for message in messages %}
+        <div role="alert" class="alert alert-{{ message.tags|default:'info' }} mb-4">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
