@@ -63,13 +63,13 @@ The customer menu at `/`: category tabs including "All" with per-tab match count
 
 ### Acceptance criteria
 
-- [ ] Menu query function filters by category and search, applies only whitelisted sorts, excludes archived items, and is tested.
-- [ ] Tab counts reflect the current search.
-- [ ] Refresh and the back button restore search, tab, sort, and page.
-- [ ] HTMX requests return only the results partial; normal requests return the full page.
-- [ ] Sold-out items stay visible but faded and labeled; archived items and inactive categories don't appear.
-- [ ] Starting price is the lowest active size price.
-- [ ] `seed_demo` populates a browsable menu.
+- [x] Menu query function filters by category and search, applies only whitelisted sorts, excludes archived items, and is tested.
+- [x] Tab counts reflect the current search.
+- [x] Refresh and the back button restore search, tab, sort, and page.
+- [x] HTMX requests return only the results partial; normal requests return the full page.
+- [x] Sold-out items stay visible but faded and labeled; archived items and inactive categories don't appear.
+- [x] Starting price is the lowest active size price.
+- [x] `seed_demo` populates a browsable menu.
 
 ---
 

@@ -28,6 +28,29 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Implemented phase 2: read-only menu browsing
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 2
+2. approved, go ahead
+3. approved, keep -price
+4. yes, move on to behavior 2
+5. approved, go ahead
+6. yes, move on to behavior 3
+7. approved, hide them, go ahead
+8. yes, build the rest of the phase
+9. The price is not formatted correctly. It shoud always have 2 decimal places. When I press back, the states do return, but the search box is blank and the filter does not revert. This is confusing when returning to a page that shows a specific search item. Also, instead of having menu order as default, I think most popular or signature drinks should be the default search. I don't think we need a sort titled menu order after all. Everything else runs great. One side question -- how hard would it be to stylize the django admin page  to look similar to the rest of the site? I know we orginially decided not to, but I think it would flow better.
+10. There is no vanilla cookie. Do I need to reseed? Otherwise everything looks good so far. Once we address the vanilla cookie, ask me about the admin again so I can address it
+11. (admin style question) /prototype the UI for 1 and 2. Either way, we will save the restyle for phase 21
+12. are thesse lines for CLAUDE necessary?
+13. yes, add it
+14. Yes (update PROMPTS.md, then commit and push)
+
+### Summary
+- **Outcome:** Claude added the menu models (`MenuCategory`, `Size`, `MenuItem` with a slug set once on create, `MenuItemSize`) and their Django admin, plus Pillow. The customer menu at `/` has category tabs with "All" and match counts, search, a sort whitelist, 12 cards per page, state in the URL, and HTMX partial swaps. Search and sort sit outside the swapped region so typing keeps focus, and responses vary on `HX-Request`. Through TDD, the user approved three behaviors in `menu/queries.py`: (1) `menu_items()` filters, searches, sorts with a whitelist, and hides archived items and inactive categories; (2) `category_tabs()` counts follow the current search, with 0-count tabs kept; (3) the starting price is the lowest *active* size price. `seed_demo` lives in `orders/management/commands/`, is built on the factories (now `django_get_or_create`), is safe to re-run, and has `--reset`. It seeds 5 categories (including Build Your Own), 4 sizes, and 16 items, 3 of them sold out. The phase ended with 30 tests passing and Ruff clean. All seven Phase 2 criteria were ticked, and one line about HTMX history was added to CLAUDE.md.
+- **Deviations:** The user approved adding a "Price: high to low" sort beyond the plan. They chose to hide items that have no active sizes rather than show them without a price. After the manual check, the user replaced the "Menu order" default with "Popular" (popular items first, then menu order) and dropped the "Menu order" sort. That changed the assertions in the approved Behavior 1 test, and Claude flagged it for re-approval. The user asked about restyling Django admin. Claude offered a light-touch CSS-variable override or `django-unfold`, and the user asked for prototypes of both, with the restyle itself saved for Phase 21. The user also asked whether the proposed CLAUDE.md lines were necessary. Claude recommended dropping the `seed_demo` line and keeping only the HTMX history rule.
+- **Sideways:** (1) After Behavior 2 passed, Claude suspected and then confirmed with a probe test that tab counts counted an item once per size, because of the join used for the starting price. The test had passed only because every test item had one size. Claude fixed it with `Count(distinct=True)` and gave a test item several sizes. (2) The manual check found that prices showed without two decimals (fixed with `floatformat:2`). It also found that Back restored the results but not the search box or sort, because HTMX's history snapshot doesn't capture typed input values. Claude turned off the HTMX history cache (`historyCacheSize: 0`, `refreshOnHistoryMiss: true`), so Back reloads the URL. (3) The user was confused by "Vanilla Cookie", which exists only in test fixtures, not the seed data. No reseed was needed.
+
 ## 2026-12-08 — Implemented phase 1: project skeleton, custom User, roles, login/logout
 
 ### Prompts

@@ -31,6 +31,7 @@ Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) 
 - Money: `Decimal` everywhere; amounts in cents only at the payment gateway boundary.
 - Customer-owned data (orders, points, gift cards) hangs off `RewardsAccount` (keyed by phone), not `User`.
 - Main lists (menu, staff order history): plain form → query function with a sort whitelist → Paginator. State goes in URL params. The same view returns the full page or the results partial when `request.htmx`.
+- HTMX history snapshots are off (`historyCacheSize: 0` in `base.html`): Back reloads the URL, so views must rebuild full state from URL params.
 
 ## Payments
 

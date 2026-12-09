@@ -6,6 +6,7 @@ dependencies = [
     "django>=6.1.4",
     "django-htmx>=1.29.0",
     "django-tailwind-cli>=4.10.1",
+    "pillow>=13.0.0",
     "python-dotenv>=1.2.4",
 ]
 

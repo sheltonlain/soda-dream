@@ -1,11 +1,32 @@
 {% extends "base.html" %}
+{% block title %}Menu · Soda Dream{% endblock %}
 {% block content %}
-<div class="hero bg-base-100 rounded-box py-12">
-  <div class="hero-content text-center">
-    <div>
-      <h1 class="text-4xl font-bold">Soda Dream</h1>
-      <p class="py-4">The menu is coming soon.</p>
-    </div>
-  </div>
+<div class="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
+  <h1 class="text-3xl font-bold flex-1">Menu</h1>
+  {# Search and sort stay outside the results partial so typing never loses focus. #}
+  <form id="menu-filters" method="get" action="{% url 'menu:index' %}" role="search"
+        class="flex items-center gap-2"
+        hx-get="{% url 'menu:index' %}" hx-target="#menu-results" hx-push-url="true"
+        hx-trigger="input changed delay:300ms from:#id_q, search from:#id_q, change from:#id_sort, submit"
+        hx-include="#menu-results [name='category']">
+    <label class="input input-sm w-56">
+      <svg class="h-4 w-4 opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input type="search" name="q" id="id_q" value="{{ filters.q }}" placeholder="Search drinks & treats"
+             aria-label="Search the menu" autocomplete="off">
+    </label>
+    <select name="sort" id="id_sort" class="select select-sm w-44" aria-label="Sort">
+      {% for value, label in form.fields.sort.choices %}
+        <option value="{{ value }}" {% if value == filters.sort %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <noscript><button type="submit" class="btn btn-sm">Go</button></noscript>
+  </form>
+</div>
+
+<div id="menu-results">
+  {% include "menu/_results.html" %}
 </div>
 {% endblock %}

@@ -1,0 +1,65 @@
+{# Results partial: tabs (counts follow the search), cards, and pages. Returned alone for HTMX requests. #}
+<input type="hidden" name="category" value="{{ filters.category.pk|default:'' }}">
+
+<div role="tablist" class="tabs tabs-border overflow-x-auto flex-nowrap mb-4">
+  {% for category, count in tabs %}
+    {% if category %}{% querystring category=category.pk page=None as tab_qs %}{% else %}{% querystring category=None page=None as tab_qs %}{% endif %}
+    <a role="tab" href="{{ tab_qs }}"
+       class="tab whitespace-nowrap {% if category == filters.category %}tab-active font-semibold{% endif %}"
+       hx-get="{{ tab_qs }}" hx-target="#menu-results" hx-push-url="true">
+      {% if category %}{{ category.name }}{% else %}All{% endif %}
+      <span class="badge badge-sm ml-1">{{ count }}</span>
+    </a>
+  {% endfor %}
+</div>
+
+{% if page_obj.paginator.count %}
+  <p class="text-sm opacity-70 mb-3">
+    Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }} item{{ page_obj.paginator.count|pluralize }}
+  </p>
+  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+    {% for item in page_obj %}
+      <div class="card bg-base-100 shadow-sm {% if item.is_sold_out %}opacity-50{% endif %}">
+        <figure class="h-32 bg-gradient-to-br from-pink-100 to-sky-100">
+          {% if item.photo %}
+            <img src="{{ item.photo.url }}" alt="{{ item.name }}" class="h-full w-full object-cover">
+          {% else %}
+            <span class="text-5xl" aria-hidden="true">🥤</span>
+          {% endif %}
+        </figure>
+        <div class="card-body p-4 gap-1">
+          <div class="flex flex-wrap gap-1">
+            {% if not filters.category %}<span class="badge badge-ghost badge-sm">{{ item.category.name }}</span>{% endif %}
+            {% if item.is_sold_out %}<span class="badge badge-error badge-sm">Sold out</span>{% endif %}
+          </div>
+          <h3 class="font-semibold leading-tight">{{ item.name }}</h3>
+          <p class="text-xs opacity-70">{{ item.description }}</p>
+          <p class="font-bold mt-2">from ${{ item.starting_price|floatformat:2 }}</p>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="flex justify-center mt-6" aria-label="Pages">
+      <div class="join">
+        {% for n in page_obj.paginator.page_range %}
+          {% querystring page=n as page_qs %}
+          <a href="{{ page_qs }}" class="join-item btn btn-sm {% if n == page_obj.number %}btn-active btn-primary{% endif %}"
+             hx-get="{{ page_qs }}" hx-target="#menu-results" hx-push-url="true"
+             {% if n == page_obj.number %}aria-current="page"{% endif %}>{{ n }}</a>
+        {% endfor %}
+      </div>
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="text-center py-16 opacity-70">
+    {% if filters.q %}
+      No drinks or treats match “{{ filters.q }}”.
+      {% querystring q=None page=None as clear_qs %}
+      <a href="{{ clear_qs }}" class="link">Clear search</a>
+    {% else %}
+      Nothing here yet.
+    {% endif %}
+  </div>
+{% endif %}

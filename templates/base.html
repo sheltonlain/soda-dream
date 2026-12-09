@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Soda Dream{% endblock %}</title>
+  {# Back/forward reloads the URL instead of restoring an HTMX snapshot, which loses typed search text and selects. #}
+  <meta name="htmx-config" content='{"historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   {% tailwind_css %}
   {% htmx_script %}
 </head>
