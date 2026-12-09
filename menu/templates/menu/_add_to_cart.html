@@ -1,0 +1,50 @@
+{# Size + quantity form. Returned alone for HTMX posts, with the result message and the navbar count. #}
+{% if added %}
+  <div role="alert" class="alert alert-success mb-4" id="added-to-cart">
+    <span>Added {{ added.quantity }} × {{ item.name }} ({{ added.item_size.size.name }}).</span>
+    <a href="{% url 'orders:cart' %}" class="btn btn-sm">View cart</a>
+  </div>
+  {% include "orders/_nav_cart.html" with oob=True %}
+{% endif %}
+
+{% if user.is_authenticated and user.role != "customer" %}
+  <p class="text-sm opacity-70">Staff ring up orders on the POS. Online ordering is for customer accounts.</p>
+{% elif not form.fields.size.queryset %}
+  <p class="opacity-70">This item isn't available right now.</p>
+{% else %}
+  <form method="post" action="{% url 'menu:item' item.slug %}"
+        hx-post="{% url 'menu:item' item.slug %}" hx-target="#add-to-cart" class="flex flex-col gap-4">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div role="alert" class="alert alert-error">{{ form.non_field_errors|join:" " }}</div>
+    {% endif %}
+
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Size</legend>
+      <div class="flex flex-wrap gap-2">
+        {% for radio in form.size %}
+          <label class="btn btn-sm has-[:checked]:btn-primary">
+            {{ radio.tag }} <span>{{ radio.choice_label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      {% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+    </fieldset>
+
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Quantity</legend>
+      <input type="number" name="quantity" value="{{ form.quantity.value|default:1 }}" min="1" max="20"
+             class="input input-sm w-24" id="id_quantity" required>
+      {% for error in form.quantity.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+    </fieldset>
+
+    <div>
+      {% if item.is_sold_out %}
+        <button type="button" class="btn btn-disabled" disabled>Sold out today</button>
+      {% else %}
+        <button type="submit" class="btn btn-primary">Add to cart</button>
+        {% if not user.is_authenticated %}<span class="text-sm opacity-70 ml-2">You'll be asked to log in.</span>{% endif %}
+      {% endif %}
+    </div>
+  </form>
+{% endif %}

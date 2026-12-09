@@ -23,11 +23,11 @@
         {% endif %}
       {% else %}
         <a href="{% url 'menu:index' %}" class="btn btn-ghost btn-sm">Menu</a>
-        {# Orders, Rewards, Account, and Cart are wired up in later phases. #}
+        {# Orders, Rewards, and Account are wired up in later phases. #}
         <span class="btn btn-ghost btn-sm btn-disabled">Orders</span>
         <span class="btn btn-ghost btn-sm btn-disabled">Rewards</span>
         <span class="btn btn-ghost btn-sm btn-disabled">Account</span>
-        <span class="btn btn-ghost btn-sm btn-disabled">Cart</span>
+        {% include "orders/_nav_cart.html" %}
       {% endif %}
       {% if user.is_authenticated %}
         <span class="text-sm opacity-70 mx-2">{{ user.get_username }}</span>

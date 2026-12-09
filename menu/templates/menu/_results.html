@@ -19,7 +19,7 @@
   </p>
   <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
     {% for item in page_obj %}
-      <div class="card bg-base-100 shadow-sm {% if item.is_sold_out %}opacity-50{% endif %}">
+      <div class="card relative bg-base-100 shadow-sm hover:shadow-md transition-shadow {% if item.is_sold_out %}opacity-50{% endif %}">
         <figure class="h-32 bg-gradient-to-br from-pink-100 to-sky-100">
           {% if item.photo %}
             <img src="{{ item.photo.url }}" alt="{{ item.name }}" class="h-full w-full object-cover">
@@ -32,7 +32,10 @@
             {% if not filters.category %}<span class="badge badge-ghost badge-sm">{{ item.category.name }}</span>{% endif %}
             {% if item.is_sold_out %}<span class="badge badge-error badge-sm">Sold out</span>{% endif %}
           </div>
-          <h3 class="font-semibold leading-tight">{{ item.name }}</h3>
+          <h3 class="font-semibold leading-tight">
+            {# The link stretches over the whole card. #}
+            <a href="{% url 'menu:item' item.slug %}" class="after:absolute after:inset-0">{{ item.name }}</a>
+          </h3>
           <p class="text-xs opacity-70">{{ item.description }}</p>
           <p class="font-bold mt-2">from ${{ item.starting_price|floatformat:2 }}</p>
         </div>

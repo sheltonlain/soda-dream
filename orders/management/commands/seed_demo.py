@@ -8,8 +8,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import PointsTransaction, RewardsAccount, User
-from menu.models import MenuCategory, MenuItem, Size
+from menu.models import MenuCategory, MenuItem, MenuItemSize, Size
 from menu.tests.factories import MenuCategoryFactory, MenuItemFactory, MenuItemSizeFactory, SizeFactory
+from orders.models import Order
 
 DRINK_SIZES = ["Small", "Medium", "Large"]
 
@@ -25,6 +26,9 @@ DEMO_CUSTOMER_POINTS = 25
 # phone number to see the points carry over.
 WALK_IN_PHONE = "8065550199"
 WALK_IN_POINTS = 60
+
+# The demo customer starts with this in their cart: (item, size, quantity).
+DEMO_CART = [("Cherry Limeade", "Medium", 2), ("Sugar Cookie", "Regular", 1)]
 
 # (category, [(name, description, prices by size, sold out, popular)]). Drinks list Small/Medium/Large prices;
 # food has a single "Regular" price.
@@ -118,6 +122,8 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, reset=False, **options):
         if reset:
+            Order.all_objects.all().delete()  # cascades to order lines
+            self.stdout.write("Cleared orders and carts.")
             PointsTransaction.objects.all().delete()
             RewardsAccount.objects.all().delete()
             User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()
@@ -154,9 +160,19 @@ class Command(BaseCommand):
                 if account.user_id is None:
                     account.user = user
                     account.save(update_fields=["user"])
+            if role == User.Role.CUSTOMER:
+                self.seed_cart(user)
         self.stdout.write(
             self.style.SUCCESS(f"Demo logins: {', '.join(u[0] for u in DEMO_USERS)} (password from .env).")
         )
+
+    def seed_cart(self, user):
+        """Give the demo customer a saved cart, once (an emptied cart stays empty on rerun)."""
+        cart, created = Order.all_objects.get_or_create(placed_by=user, status=Order.Status.CART)
+        if not created:
+            return
+        for item_name, size_name, quantity in DEMO_CART:
+            cart.add_item(MenuItemSize.objects.get(item__name=item_name, size__name=size_name), quantity)
 
     def seed_rewards_account(self, phone, points):
         """Create a rewards account with starting points (written through the ledger) once."""

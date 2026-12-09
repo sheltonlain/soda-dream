@@ -4,6 +4,7 @@ from django.core.management import call_command
 from accounts.models import RewardsAccount, User
 from menu.models import MenuCategory, MenuItem, MenuItemSize
 from menu.queries import menu_items
+from orders.models import Order
 
 
 @pytest.mark.django_db
@@ -40,8 +41,12 @@ def test_seed_demo_creates_logins_and_a_walk_in_rewards_account(settings):
     assert walk_in.points_balance == 60
     assert walk_in.points_transactions.count() == 1
 
+    cart = Order.existing_cart(customer)
+    assert cart.items.count() == 2
+
     call_command("seed_demo", reset=True)
     assert RewardsAccount.objects.count() == 2
+    assert Order.all_objects.count() == 1
     assert User.objects.filter(username="customer").count() == 1
 
 

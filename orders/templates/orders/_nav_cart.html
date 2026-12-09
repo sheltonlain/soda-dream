@@ -1,0 +1,4 @@
+{# Navbar Cart button. Partials that change the cart re-send it with oob=True to update the count. #}
+<a href="{% url 'orders:cart' %}" id="nav-cart" class="btn btn-ghost btn-sm" {% if oob %}hx-swap-oob="true"{% endif %}>
+  Cart{% if cart_count %} <span class="badge badge-primary badge-sm">{{ cart_count }}</span>{% endif %}
+</a>

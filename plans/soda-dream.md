@@ -103,12 +103,12 @@ The item page at `/menu/<slug>/` lets a logged-in customer pick a size and quant
 
 ### Acceptance criteria
 
-- [ ] Adding an item creates the cart if none exists; a second cart for the same user is impossible at the DB level.
-- [ ] Line price = size price × quantity, and the cart subtotal is calculated by a tested model method.
-- [ ] Sold-out or archived items are rejected server-side even if the form is submitted directly.
-- [ ] Editing, changing quantity, and removing lines work via HTMX.
-- [ ] The cart survives logout/login.
-- [ ] Logged-out users are sent to login when adding; carts don't appear in staff lists.
+- [x] Adding an item creates the cart if none exists; a second cart for the same user is impossible at the DB level.
+- [x] Line price = size price × quantity, and the cart subtotal is calculated by a tested model method.
+- [x] Sold-out or archived items are rejected server-side even if the form is submitted directly.
+- [x] Editing, changing quantity, and removing lines work via HTMX.
+- [x] The cart survives logout/login.
+- [x] Logged-out users are sent to login when adding; carts don't appear in staff lists.
 
 ---
 

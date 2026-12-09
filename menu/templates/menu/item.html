@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} · Soda Dream{% endblock %}
+{% block content %}
+<a href="{% url 'menu:index' %}" class="link link-hover text-sm">← Back to menu</a>
+
+<div class="card md:card-side bg-base-100 shadow-sm mt-3 {% if item.is_sold_out %}opacity-75{% endif %}">
+  <figure class="md:w-80 h-56 md:h-auto bg-gradient-to-br from-pink-100 to-sky-100 shrink-0">
+    {% if item.photo %}
+      <img src="{{ item.photo.url }}" alt="{{ item.name }}" class="h-full w-full object-cover">
+    {% else %}
+      <span class="text-7xl" aria-hidden="true">🥤</span>
+    {% endif %}
+  </figure>
+  <div class="card-body">
+    <div class="flex flex-wrap gap-1">
+      <span class="badge badge-ghost badge-sm">{{ item.category.name }}</span>
+      {% if item.is_sold_out %}<span class="badge badge-error badge-sm">Sold out</span>{% endif %}
+    </div>
+    <h1 class="text-3xl font-bold">{{ item.name }}</h1>
+    <p class="opacity-70">{{ item.description }}</p>
+
+    <div id="add-to-cart" class="mt-4">
+      {% include "menu/_add_to_cart.html" %}
+    </div>
+  </div>
+</div>
+{% endblock %}

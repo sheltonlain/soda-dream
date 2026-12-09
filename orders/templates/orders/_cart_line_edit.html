@@ -1,0 +1,26 @@
+{# Inline editor for one cart line; swapped in place of the row. Saving returns the whole cart. #}
+<form id="line-{{ line.pk }}" method="post" action="{% url 'orders:cart_line_edit' line.pk %}"
+      {% if not full_page %}hx-post="{% url 'orders:cart_line_edit' line.pk %}" hx-target="#cart"{% endif %}
+      class="flex flex-col gap-3 p-4 bg-base-200/50">
+  {% csrf_token %}
+  <div class="font-semibold">Edit {{ item.name }}</div>
+  {% if form.non_field_errors %}
+    <div role="alert" class="alert alert-error">{{ form.non_field_errors|join:" " }}</div>
+  {% endif %}
+  <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Size">
+    {% for radio in form.size %}
+      <label class="btn btn-sm has-[:checked]:btn-primary">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>
+    {% endfor %}
+  </div>
+  {% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+  <label class="flex items-center gap-2 text-sm">
+    Quantity
+    <input type="number" name="quantity" value="{{ form.quantity.value }}" min="1" max="20" class="input input-sm w-24" required>
+  </label>
+  {% for error in form.quantity.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+  <div class="flex gap-2">
+    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+    <a href="{% url 'orders:cart' %}" class="btn btn-ghost btn-sm"
+       {% if not full_page %}hx-get="{% url 'orders:cart' %}" hx-target="#cart"{% endif %}>Cancel</a>
+  </div>
+</form>

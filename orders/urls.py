@@ -5,5 +5,9 @@ from . import views
 app_name = "orders"
 
 urlpatterns = [
+    path("cart/", views.cart, name="cart"),
+    path("cart/lines/<int:pk>/quantity/", views.cart_line_quantity, name="cart_line_quantity"),
+    path("cart/lines/<int:pk>/edit/", views.cart_line_edit, name="cart_line_edit"),
+    path("cart/lines/<int:pk>/remove/", views.cart_line_remove, name="cart_line_remove"),
     path("staff/board/", views.staff_board, name="staff_board"),
 ]

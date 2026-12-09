@@ -28,6 +28,27 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Implemented phase 4: cart with sizes
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 4
+2. Yes go on
+3. yes
+4. yes
+5. go on
+6. yes
+7. This is good. Go on
+8. yes go on
+9. what customer accountcan I use for this
+10. I am not able to login as admin. What is the password?
+11. Everything looks good. If an item in the cart is sold out, give a hint to remove it
+12. Are the changes to CLAUDE necessary? But yes, proceed with the rest
+
+### Summary
+- **Outcome:** Claude added `Order` and `OrderItem` (migration `orders/0001`). A partial unique constraint allows one cart-status order per `placed_by`. `all_objects` is the default manager and `objects` hides carts. `OrderItem` has a nullable `unit_price` that is snapshotted later (Phase 8). The model methods are `Order.cart_for` / `existing_cart` / `add_item` / `calculate_subtotal` / `item_count` and `OrderItem.price_each` / `line_total` / `set_quantity` / `change`, with quantity limited to 1–20. On the menu side, `MenuItem.is_available` / `is_orderable` and `MenuItemSize.ensure_orderable()` were added. The customer pages are the item page `/menu/<slug>/` (menu cards now link to it) with an HTMX "Added · View cart" confirmation, and `/cart/` with HTMX −/+, inline edit (size and quantity, with errors retargeted into the row), and remove. The navbar Cart link shows a count through a context processor and updates through out-of-band swaps. `check_role` now sends logged-out HTMX requests to login with `HX-Redirect`. Django admin lists orders with their lines inline. `seed_demo` gives the demo customer a two-line cart, and `--reset` clears orders first. Through TDD, the user approved three behaviors: (1) one cart per user, enforced by the database; (2) line total = size price × quantity, with the subtotal summing the lines; (3) `add_item` rejects items that are sold out, archived, in a hidden category, or in a retired size. The phase ended with 98 tests passing and Ruff clean. All six Phase 4 criteria were ticked.
+- **Deviations:** Claude made online carts customer-only (staff get 403), so the one-cart constraint doesn't clash with the future one-per-employee POS draft. After the manual check, the user asked for a hint on cart lines whose item is sold out. Lines now say "Sold out today. Remove it to check out.", or "No longer on the menu." for archived items. The user asked whether the proposed CLAUDE.md lines were necessary. Claude said CLAUDE.md already covers the main trap (the default manager hides carts), so nothing was added.
+- **Sideways:** (1) The user couldn't find which demo login to use and then couldn't log in as admin. A database check showed that all three demo accounts accept `DEMO_PASSWORD`, and a test login through both login pages succeeded, so the account was fine. Claude gave the password from `.env` and listed likely causes (username vs. email, an existing customer session). (2) Ruff's DJ012 rule flagged the new `MenuItem` properties placed before `save()`, so Claude reordered them.
+
 ## 2026-12-08 — Implemented phase 3: signup, phone verification, rewards account linking
 
 ### Prompts

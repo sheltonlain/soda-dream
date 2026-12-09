@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ item.name }} · Soda Dream{% endblock %}
+{% block content %}
+<a href="{% url 'orders:cart' %}" class="link link-hover text-sm">← Back to cart</a>
+<div class="card bg-base-100 shadow-sm max-w-2xl mt-3">
+  {% include "orders/_cart_line_edit.html" %}
+</div>
+{% endblock %}

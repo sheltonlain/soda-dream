@@ -1,0 +1,37 @@
+{% with item=line.item_size.item %}
+<div id="line-{{ line.pk }}" class="flex flex-wrap items-center gap-3 p-4">
+  <div class="flex-1 min-w-40">
+    <a href="{% url 'menu:item' item.slug %}" class="font-semibold link link-hover">{{ item.name }}</a>
+    {% if not item.is_orderable %}<span class="badge badge-error badge-sm ml-1">Sold out</span>{% endif %}
+    <div class="text-sm opacity-70">{{ line.item_size.size.name }} · ${{ line.price_each }} each</div>
+    {% if not item.is_orderable %}
+      <p class="text-sm text-error mt-1" data-testid="unavailable-hint">
+        {% if item.is_available %}Sold out today.{% else %}No longer on the menu.{% endif %}
+        Remove it to check out.
+      </p>
+    {% endif %}
+  </div>
+
+  <div class="join" aria-label="Quantity">
+    <button class="join-item btn btn-sm" aria-label="One fewer"
+            hx-post="{% url 'orders:cart_line_quantity' line.pk %}" hx-vals='{"quantity": {{ line.quantity|add:"-1" }}}'
+            hx-target="#cart" {% if line.quantity <= 1 %}disabled{% endif %}>−</button>
+    <span class="join-item btn btn-sm btn-ghost pointer-events-none w-10">{{ line.quantity }}</span>
+    <button class="join-item btn btn-sm" aria-label="One more"
+            hx-post="{% url 'orders:cart_line_quantity' line.pk %}" hx-vals='{"quantity": {{ line.quantity|add:"1" }}}'
+            hx-target="#cart">+</button>
+  </div>
+
+  <span class="w-20 text-right font-semibold">${{ line.line_total }}</span>
+
+  <div class="flex gap-1">
+    <a href="{% url 'orders:cart_line_edit' line.pk %}" class="btn btn-ghost btn-xs"
+       hx-get="{% url 'orders:cart_line_edit' line.pk %}" hx-target="#line-{{ line.pk }}" hx-swap="outerHTML">Edit</a>
+    <form method="post" action="{% url 'orders:cart_line_remove' line.pk %}"
+          hx-post="{% url 'orders:cart_line_remove' line.pk %}" hx-target="#cart">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-ghost btn-xs text-error">Remove</button>
+    </form>
+  </div>
+</div>
+{% endwith %}

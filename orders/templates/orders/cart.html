@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Cart · Soda Dream{% endblock %}
+{% block content %}
+<h1 class="text-3xl font-bold mb-4">Your cart</h1>
+<div id="cart" class="max-w-2xl">
+  {% include "orders/_cart.html" %}
+</div>
+{% endblock %}

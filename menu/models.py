@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.text import slugify
 
@@ -53,6 +54,15 @@ class MenuItem(models.Model):
             self.slug = self._unique_slug()
         super().save(*args, **kwargs)
 
+    @property
+    def is_available(self):
+        """Listed on the menu (not archived, category shown). Sold-out items are still available to view."""
+        return self.is_active and self.category.is_active
+
+    @property
+    def is_orderable(self):
+        return self.is_available and not self.is_sold_out
+
     def _unique_slug(self):
         base = slugify(self.name)[:80] or "item"
         slug, n = base, 2
@@ -77,3 +87,10 @@ class MenuItemSize(models.Model):
 
     def __str__(self):
         return f"{self.item} ({self.size}) ${self.price}"
+
+    def ensure_orderable(self):
+        """Raise ValidationError unless this item can be ordered in this size right now."""
+        if not self.item.is_available or not self.size.is_active:
+            raise ValidationError(f"{self.item.name} ({self.size.name}) is no longer on the menu.")
+        if self.item.is_sold_out:
+            raise ValidationError(f"Sorry, {self.item.name} is sold out today.")

@@ -1,11 +1,16 @@
+from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.cache import patch_vary_headers
 from django.views.generic import TemplateView
 
-from accounts.permissions import ADMIN_ROLES, RoleRequiredMixin
+from accounts.permissions import ADMIN_ROLES, CUSTOMER_ROLES, RoleRequiredMixin, check_role
 from menu.forms import MenuFilterForm
+from menu.models import MenuItem
 from menu.queries import category_tabs, menu_items
+from orders.forms import CartLineForm
+from orders.models import Order
 
 MENU_PAGE_SIZE = 12
 
@@ -26,6 +31,34 @@ def menu_index(request):
     # The same URL serves a partial or a full page, so caches must key on the HX-Request header.
     patch_vary_headers(response, ["HX-Request"])
     return response
+
+
+def menu_item(request, slug):
+    """Item page: pick a size and quantity. Anyone can look; adding to the cart needs a customer login."""
+    item = get_object_or_404(
+        MenuItem.objects.select_related("category"), slug=slug, is_active=True, category__is_active=True
+    )
+    added = None
+    if request.method == "POST":
+        denied = check_role(request, CUSTOMER_ROLES)
+        if denied is not None:
+            return denied
+        form = CartLineForm(item, request.POST)
+        if form.is_valid():
+            try:
+                added = Order.cart_for(request.user).add_item(form.cleaned_data["size"], form.cleaned_data["quantity"])
+            except ValidationError as e:
+                form.add_error(None, e)
+        if added and not request.htmx:
+            messages.success(request, f"Added {added.quantity} × {item.name} ({added.item_size.size.name}).")
+            return redirect("orders:cart")
+        if added:
+            form = CartLineForm(item)  # fresh form, ready to add another
+    else:
+        form = CartLineForm(item)
+    context = {"item": item, "form": form, "added": added}
+    template = "menu/_add_to_cart.html" if request.htmx else "menu/item.html"
+    return render(request, template, context)
 
 
 class ManageHomeView(RoleRequiredMixin, TemplateView):

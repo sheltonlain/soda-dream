@@ -1,0 +1,29 @@
+{# Cart lines and subtotal. Returned alone for HTMX changes (quantity, edit, remove). #}
+{% if request.htmx %}{% include "orders/_nav_cart.html" with oob=True %}{% endif %}
+
+{% if error %}
+  <div role="alert" class="alert alert-error mb-4">{{ error }}</div>
+{% endif %}
+
+{% if lines %}
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-0 divide-y divide-base-200">
+      {% for line in lines %}
+        {% include "orders/_cart_line.html" %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="flex justify-between items-center mt-4 px-1">
+    <span class="text-lg">Subtotal</span>
+    <span class="text-lg font-bold" id="cart-subtotal">${{ subtotal }}</span>
+  </div>
+  <p class="text-sm opacity-70 mt-1 px-1">Tax, rewards, and pickup time are chosen at checkout.</p>
+  <div class="flex gap-2 mt-4">
+    <a href="{% url 'menu:index' %}" class="btn">Keep browsing</a>
+    <span class="btn btn-primary btn-disabled" title="Checkout arrives in a later phase">Checkout</span>
+  </div>
+{% else %}
+  <div class="text-center py-16 opacity-70">
+    Your cart is empty. <a href="{% url 'menu:index' %}" class="link">Browse the menu</a>
+  </div>
+{% endif %}
