@@ -222,7 +222,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 ### Testing and verification
 - Tests first (red → green → refactor) for model methods, services, and query functions: pricing and free add-ins, add-in validation, status transitions, cancel refunds, slot capacity and overrides, lead time, points and gift card ledgers, gift card claim and release, phone verification and linking, menu and order query functions, and `visible_to`.
 - View tests for access rules (redirect, 403, 404) and HTMX partial responses. Templates and styling are checked by hand in the browser against a browser-check checklist.
-- Commits show the cycle in small steps (a failing test commit, then a passing feature commit).
+- Each plan phase is committed as one whole commit once its acceptance criteria are met, rather than separate failing-test and passing-feature commits.
 
 ### Demo and running locally
 - A `seed_demo` management command, built on the test factories, creates the full menu (including Build Your Own and some sold-out items), rewards, store hours, settings, admin/employee/customer logins (the demo password comes from an environment variable), today's orders in every status, a walk-in-only rewards account, and an unclaimed gift card. It has a reset option.

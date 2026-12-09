@@ -31,7 +31,7 @@ Durable decisions that apply across all phases:
 - **Lists**: the customer menu and staff order history each use a plain Django form, a dedicated query function with a whitelisted sort, Django's Paginator, state in URL query params, and the same view returns the full page or the results partial for HTMX requests.
 - **Payments**: all processor calls go through the gateway module (plain values in/out: cents, order ID, processor payment ID, small result object; refund status `succeeded` / `pending` / `failed`). Tests use a fake gateway. With no Stripe keys, gift-card-only checkout still works.
 - **Demo data**: `seed_demo` management command (built on the test factories) starts in Phase 2 and is extended by each phase so every phase can be demoed. Secrets come from `.env`; `.env.example` is committed.
-- **Testing**: tests first for model methods, services, and query functions; view tests for access rules (redirect / 403 / 404) and HTMX partials; templates checked by hand in the browser. Commits show red → green.
+- **Testing**: tests first for model methods, services, and query functions; view tests for access rules (redirect / 403 / 404) and HTMX partials; templates checked by hand in the browser. Each phase is committed as one whole commit.
 
 ---
 
