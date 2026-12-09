@@ -416,7 +416,7 @@ On `/account/phone/`, a customer enters a new number and verifies it with the sa
 
 ### What to build
 
-Custom admin pages under `/manage/menu-items/` and `/manage/add-ins/`: create and edit menu items with photo, category, description, a sizes-and-prices formset, allowed add-in categories, and a popular flag; archive items (items that have ever been ordered can't be deleted, only archived). Manage add-ins and their prices the same way. Sizes, menu categories, add-in categories, reward items, store hours, and user roles stay in Django admin, sharing the same ModelForms and `clean()` rules.
+Custom admin pages under `/manage/menu-items/` and `/manage/add-ins/`: create and edit menu items with photo, category, description, a sizes-and-prices formset, allowed add-in categories, and a popular flag; archive items (items that have ever been ordered can't be deleted, only archived). Manage add-ins and their prices the same way. Sizes, menu categories, add-in categories, reward items, store hours, and user roles stay in Django admin, sharing the same ModelForms and `clean()` rules. Restyle Django admin with django-unfold so it matches the site (direction chosen in `prototypes/admin-style.html`, variant 2).
 
 ### Acceptance criteria
 

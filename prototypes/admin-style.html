@@ -1,0 +1,307 @@
+<!doctype html>
+<!--
+  THROWAWAY PROTOTYPE — not production code.
+  Question: In Phase 21, should Django admin get a light-touch rebrand or a full Unfold-style restyle
+            so it flows with the rest of the Soda Dream site?
+    0 = current default Django admin (baseline, for comparison)
+    1 = light touch: Django's own layout, re-colored through admin CSS variables + Soda Dream header
+        (one override of templates/admin/base_site.html, no new dependency)
+    2 = full restyle: django-unfold-style Tailwind app (sidebar nav, cards, badges); adds a dependency
+        and every ModelAdmin inherits from unfold's classes
+  Page shown: Menu items, list (changelist) and edit (change form with the sizes inline).
+  DECISION (2026-12-08): 2 — full Unfold-style restyle, built in Phase 21 (not before).
+    Why: the sidebar app shell, card list with status badges, and form split into cards with visibility toggles
+    flow with the DaisyUI customer/staff pages; the light touch still reads as "Django admin in pink".
+    Accepted cost: django-unfold dependency, and every ModelAdmin inherits from unfold's classes.
+    Check in Phase 21: unfold supports the project's Django version.
+  Open this file directly in a browser. Switch variants with the bar at the bottom or the ← / → keys;
+  switch List/Edit with the buttons in the bar.
+-->
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soda Dream — Admin style prototype</title>
+<link href="https://cdn.jsdelivr.net/npm/daisyui@4.12.10/dist/full.min.css" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.10"></script>
+<style>
+  /* ---------- Django admin look-alike (variants 0 and 1). Colors come from CSS variables, like real admin. ---------- */
+  .dj { --primary:#79aec8; --secondary:#417690; --accent:#f5dd5d; --header-color:#ffc; --header-branding-color:var(--accent);
+        --header-bg:var(--secondary); --header-link-color:#fff; --breadcrumbs-fg:#c4dce8; --breadcrumbs-bg:var(--primary);
+        --link-fg:#447e9b; --link-hover-color:#036; --button-bg:var(--primary); --button-hover-bg:#609ab6;
+        --default-button-bg:var(--secondary); --selected-row:#ffc; --darkened-bg:#f8f8f8; --hairline:#e8e8e8;
+        --body-font:"Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif; --radius:4px;
+        font-family:var(--body-font); font-size:14px; color:#333; background:#fff; min-height:100vh; }
+  .dj.brand { --primary:#ec4899; --secondary:#be185d; --accent:#fde68a; --header-color:#fff; --header-branding-color:#fff;
+        --header-bg:linear-gradient(90deg,#ec4899,#38bdf8); --breadcrumbs-bg:#fdf2f8; --breadcrumbs-fg:#9d174d;
+        --link-fg:#be185d; --link-hover-color:#831843; --button-bg:#ec4899; --button-hover-bg:#db2777;
+        --default-button-bg:#0ea5e9; --selected-row:#fdf2f8; --darkened-bg:#f9fafb; --hairline:#f1e4ec;
+        --body-font:ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; --radius:10px; background:#fafafa; }
+  .dj a { color:var(--link-fg); text-decoration:none } .dj a:hover { color:var(--link-hover-color) }
+  .dj #header { background:var(--header-bg); color:var(--header-color); padding:10px 40px; display:flex; justify-content:space-between; align-items:center }
+  .dj #branding h1 { font-size:24px; font-weight:300; color:var(--header-branding-color) }
+  .dj.brand #branding h1 { font-weight:700 }
+  .dj #user-tools { font-size:11px; letter-spacing:.5px; text-transform:uppercase } .dj #user-tools a { color:var(--header-link-color); border-bottom:1px solid rgba(255,255,255,.25) }
+  .dj .breadcrumbs { background:var(--breadcrumbs-bg); color:var(--breadcrumbs-fg); padding:10px 40px; font-size:12px }
+  .dj .breadcrumbs a { color:var(--breadcrumbs-fg); font-weight:600 }
+  .dj .main { display:flex }
+  .dj #nav-sidebar { width:230px; border-right:1px solid var(--hairline); padding:8px 0; flex-shrink:0; background:#fff }
+  .dj #nav-sidebar caption, .dj .module caption, .dj .module h2 { text-align:left; background:var(--primary); color:#fff; padding:8px; font-size:12px; font-weight:400; letter-spacing:.5px; text-transform:uppercase }
+  .dj.brand #nav-sidebar caption, .dj.brand .module h2 { background:none; color:var(--secondary); font-weight:700; padding:12px 12px 4px }
+  .dj #nav-sidebar table { width:100%; margin-bottom:12px } .dj #nav-sidebar td { padding:6px 12px; border-bottom:1px solid var(--hairline) }
+  .dj #nav-sidebar tr.current td { background:var(--selected-row); font-weight:600 }
+  .dj.brand #nav-sidebar td { border:0 } .dj.brand #nav-sidebar tr.current td a { color:var(--secondary) }
+  .dj.brand #nav-sidebar tr.current td { border-radius:8px }
+  .dj #content { padding:20px 40px; flex:1 } .dj #content h1 { font-size:20px; font-weight:300; margin:0 0 16px }
+  .dj.brand #content h1 { font-weight:700; font-size:24px }
+  .dj .object-tools { float:right; margin-top:-48px } .dj .object-tools a { background:#999; color:#fff; border-radius:15px; padding:4px 12px; font-size:11px; text-transform:uppercase; letter-spacing:.5px }
+  .dj.brand .object-tools a { background:var(--button-bg); border-radius:999px }
+  .dj #changelist { display:flex; gap:20px } .dj .results-wrap { flex:1 }
+  .dj #toolbar { background:var(--darkened-bg); border:1px solid var(--hairline); padding:8px 10px; margin-bottom:8px; border-radius:var(--radius) }
+  .dj input[type=text], .dj select, .dj textarea { border:1px solid #ccc; border-radius:var(--radius); padding:5px 6px; font-size:13px; background:#fff }
+  .dj .button, .dj input[type=submit] { background:var(--button-bg); color:#fff; border:0; border-radius:var(--radius); padding:6px 12px; font-size:13px; cursor:pointer }
+  .dj .button:hover, .dj input[type=submit]:hover { background:var(--button-hover-bg) } .dj .default { background:var(--default-button-bg)!important; font-weight:700 }
+  .dj .actions { padding:6px 0; font-size:13px; color:#666 }
+  .dj table.results { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--hairline) }
+  .dj.brand table.results { border-radius:var(--radius); overflow:hidden }
+  .dj table.results th { background:var(--darkened-bg); text-align:left; font-size:11px; text-transform:uppercase; padding:8px; color:#666; border-bottom:1px solid var(--hairline) }
+  .dj table.results td { padding:8px; border-bottom:1px solid var(--hairline); vertical-align:top }
+  .dj table.results tr:nth-child(even) td { background:#fafafa }
+  .dj table.results tr.selected td { background:var(--selected-row) }
+  .dj table.results td.n a { font-weight:600 }
+  .dj .yes { color:#16a34a; font-weight:700 } .dj .no { color:#dc2626; font-weight:700 }
+  .dj #changelist-filter { width:200px; background:var(--darkened-bg); border:1px solid var(--hairline); border-radius:var(--radius); align-self:flex-start; font-size:13px }
+  .dj #changelist-filter h2 { background:var(--primary); color:#fff; padding:8px; font-size:12px; text-transform:uppercase; font-weight:400 }
+  .dj.brand #changelist-filter h2 { border-radius:var(--radius) var(--radius) 0 0 }
+  .dj #changelist-filter h3 { padding:10px 10px 4px; font-weight:600; font-size:12px; color:#666 }
+  .dj #changelist-filter li { padding:2px 10px 2px 20px } .dj #changelist-filter li.selected a { color:var(--secondary); font-weight:700 }
+  .dj .paginator { padding:8px 0; color:#666; font-size:13px }
+  .dj fieldset.module { border:1px solid var(--hairline); margin-bottom:20px; background:#fff; border-radius:var(--radius); overflow:hidden }
+  .dj .form-row { padding:10px; border-bottom:1px solid var(--hairline); display:flex; gap:10px; align-items:flex-start }
+  .dj .form-row label { width:160px; font-weight:600; padding-top:4px; color:#333 } .dj .help { font-size:11px; color:#888; margin-top:4px }
+  .dj .submit-row { background:var(--darkened-bg); border:1px solid var(--hairline); padding:12px; text-align:right; border-radius:var(--radius); display:flex; justify-content:flex-end; gap:8px; align-items:center }
+  .dj .submit-row .deletelink { margin-right:auto; background:#ba2121; color:#fff; padding:6px 12px; border-radius:var(--radius) }
+  .dj .inline-group table { width:100%; border-collapse:collapse } .dj .inline-group th { text-align:left; font-size:11px; text-transform:uppercase; color:#666; padding:8px; background:var(--darkened-bg) }
+  .dj .inline-group td { padding:6px 8px; border-top:1px solid var(--hairline) }
+  .dj .brand-logo { display:inline-grid; place-items:center; width:30px; height:30px; border-radius:999px; background:#fff; margin-right:8px; font-size:16px }
+</style>
+</head>
+<body class="bg-base-200 pb-24">
+
+<main id="app"></main>
+
+<!-- Variant switcher: visually separate from the design under review -->
+<div class="fixed bottom-0 left-0 right-0 z-50 bg-neutral text-neutral-content font-mono text-xs">
+  <div class="max-w-6xl mx-auto flex items-center gap-3 px-4 py-2">
+    <button class="btn btn-xs" id="prev">←</button>
+    <span id="label" class="font-bold w-80"></span>
+    <button class="btn btn-xs" id="next">→</button>
+    <span class="opacity-50">|</span>
+    <div class="join">
+      <button class="join-item btn btn-xs" data-page="list">List</button>
+      <button class="join-item btn btn-xs" data-page="edit">Edit</button>
+    </div>
+    <span id="state" class="ml-auto opacity-70"></span>
+  </div>
+</div>
+
+<script>
+const ITEMS = [
+  { name: "Dirty Dr. Fizz", cat: "Signature Sodas", active: true, sold: false, popular: true, order: 0 },
+  { name: "Strawberry Dream", cat: "Signature Sodas", active: true, sold: false, popular: true, order: 1 },
+  { name: "Coconut Cove", cat: "Signature Sodas", active: true, sold: false, popular: false, order: 2 },
+  { name: "Peach Sunrise", cat: "Signature Sodas", active: true, sold: true, popular: false, order: 3 },
+  { name: "Cherry Limeade", cat: "Signature Sodas", active: true, sold: false, popular: true, order: 4 },
+  { name: "Root Beer Float", cat: "Floats & Shakes", active: true, sold: false, popular: true, order: 0 },
+  { name: "Cookie Butter Shake", cat: "Floats & Shakes", active: true, sold: true, popular: false, order: 2 },
+  { name: "Build Your Own Soda", cat: "Build Your Own", active: true, sold: false, popular: false, order: 0 },
+  { name: "Sugar Cookie", cat: "Treats", active: true, sold: false, popular: true, order: 0 },
+  { name: "Lemon Cookie", cat: "Treats", active: true, sold: true, popular: false, order: 2 },
+  { name: "Winter Mint Fizz", cat: "Signature Sodas", active: false, sold: false, popular: false, order: 9 },
+];
+const SIZES = [["Small", "3.25"], ["Medium", "3.95"], ["Large", "4.65"]];
+const NAV = [
+  ["Accounts", ["Users"]],
+  ["Menu", ["Menu categories", "Menu items", "Sizes"]],
+  ["Orders", ["Store hours", "Slot overrides"]],
+];
+
+const VARIANTS = [
+  { key: "0", name: "Current default (baseline)", render: p => djangoAdmin(p, false) },
+  { key: "1", name: "Light touch: re-colored Django admin", render: p => djangoAdmin(p, true) },
+  { key: "2", name: "Full restyle: Unfold-style app", render: unfold },
+];
+const saved = JSON.parse(localStorage.getItem("adminProto") || "{}");
+const state = { v: saved.v ?? 1, page: saved.page ?? "list", selected: new Set() };
+
+const yesno = (b, brand) => brand
+  ? (b ? '<span class="yes">●</span>' : '<span style="color:#d1d5db">○</span>')
+  : (b ? '<span class="yes">✔</span>' : '<span class="no">✘</span>');
+
+/* ---------------- Variants 0 and 1: Django admin markup, colors from CSS variables ---------------- */
+function djangoAdmin(page, brand) {
+  const title = brand ? '<span class="brand-logo">🥤</span>Soda Dream admin' : "Django administration";
+  const nav = NAV.map(([app, models]) => `<table><caption>${app}</caption>${models.map(m =>
+    `<tr class="${m === "Menu items" ? "current" : ""}"><td><a href="#">${m}</a></td><td style="text-align:right">${brand ? "" : '<a href="#">+ Add</a>'}</td></tr>`).join("")}</table>`).join("");
+  const crumbs = page === "list" ? `<a href="#">Home</a> › <a href="#">Menu</a> › Menu items`
+    : `<a href="#">Home</a> › <a href="#">Menu</a> › <a href="#">Menu items</a> › Dirty Dr. Fizz`;
+  return `<div class="dj ${brand ? "brand" : ""}">
+    <div id="header"><div id="branding"><h1>${title}</h1></div>
+      <div id="user-tools">Welcome, <strong>admin</strong>. ${brand ? '<a href="#">View site</a> / ' : '<a href="#">View site</a> / '}<a href="#">Change password</a> / <a href="#">Log out</a></div></div>
+    <div class="breadcrumbs">${crumbs}</div>
+    <div class="main"><nav id="nav-sidebar">${nav}</nav>
+      <div id="content">${page === "list" ? djList(brand) : djEdit(brand)}</div></div></div>`;
+}
+function djList(brand) {
+  const rows = ITEMS.map((i, n) => `<tr class="${state.selected.has(n) ? "selected" : ""}">
+    <td><input type="checkbox" data-sel="${n}" ${state.selected.has(n) ? "checked" : ""}></td>
+    <td class="n"><a href="#" data-edit>${i.name}</a></td><td>${i.cat}</td><td>${yesno(i.active, brand)}</td>
+    <td>${yesno(i.sold, brand)}</td><td>${yesno(i.popular, brand)}</td><td>${i.order}</td></tr>`).join("");
+  const filter = (h, opts) => `<h3>By ${h}</h3><ul>${opts.map((o, k) => `<li class="${k ? "" : "selected"}"><a href="#">${o}</a></li>`).join("")}</ul>`;
+  return `<h1>Select menu item to change</h1><div class="object-tools"><a href="#">Add menu item +</a></div>
+    <div id="changelist"><div class="results-wrap">
+      <div id="toolbar">🔍 <input type="text" size="40"> <input type="submit" value="Search"></div>
+      <div class="actions">Action: <select><option>---------</option><option>Delete selected menu items</option></select>
+        <button class="button">Go</button> ${state.selected.size} of ${ITEMS.length} selected</div>
+      <table class="results"><thead><tr><th></th><th>Name</th><th>Category</th><th>Is active</th><th>Is sold out</th><th>Is popular</th><th>Display order</th></tr></thead>
+      <tbody>${rows}</tbody></table><p class="paginator">${ITEMS.length} menu items</p></div>
+      <div id="changelist-filter"><h2>Filter</h2>
+        ${filter("category", ["All", "Signature Sodas", "Floats & Shakes", "Build Your Own", "Treats"])}
+        ${filter("is active", ["All", "Yes", "No"])}${filter("is sold out", ["All", "Yes", "No"])}${filter("is popular", ["All", "Yes", "No"])}
+      </div></div>`;
+}
+function djEdit(brand) {
+  const row = (label, input, help = "") => `<div class="form-row"><label>${label}:</label><div>${input}${help ? `<div class="help">${help}</div>` : ""}</div></div>`;
+  const check = (label, on, help) => `<div class="form-row"><label></label><div><input type="checkbox" ${on ? "checked" : ""}> <strong>${label}</strong>${help ? `<div class="help">${help}</div>` : ""}</div></div>`;
+  return `<h1>Change menu item</h1><div class="object-tools"><a href="#">History</a></div>
+    <fieldset class="module">
+      ${row("Category", '<select><option>Signature Sodas</option></select>')}
+      ${row("Name", '<input type="text" size="40" value="Dirty Dr. Fizz">')}
+      ${row("Slug", "dirty-dr-fizz")}
+      ${row("Description", '<textarea cols="50" rows="3">Cola with coconut cream and a squeeze of lime.</textarea>')}
+      ${row("Photo", 'Currently: <a href="#">menu/dirty-dr-fizz.jpg</a><br>Change: <input type="file">')}
+      ${row("Display order", '<input type="text" size="5" value="0">')}
+      ${check("Is sold out", false)}${check("Is active", true, "Uncheck to archive the item.")}${check("Is popular", true)}
+    </fieldset>
+    <fieldset class="module inline-group"><h2>Menu item sizes</h2><table>
+      <tr><th>Size</th><th>Price</th><th>Delete?</th></tr>
+      ${SIZES.map(([s, p]) => `<tr><td><select><option>${s}</option></select></td><td><input type="text" size="8" value="${p}"></td><td><input type="checkbox"></td></tr>`).join("")}
+      <tr><td colspan="3"><a href="#">+ Add another Menu item size</a></td></tr></table></fieldset>
+    <div class="submit-row"><a href="#" class="deletelink">Delete</a>
+      <input type="submit" value="Save and add another"><input type="submit" value="Save and continue editing"><input type="submit" class="default" value="Save"></div>`;
+}
+
+/* ---------------- Variant 2: Unfold-style Tailwind app ---------------- */
+function unfold(page) {
+  const icons = { Users: "👤", "Menu categories": "🗂️", "Menu items": "🥤", Sizes: "📏", "Store hours": "🕘", "Slot overrides": "⏸️" };
+  const nav = NAV.map(([app, models]) => `<li class="menu-title text-xs uppercase">${app}</li>${models.map(m =>
+    `<li><a class="${m === "Menu items" ? "active" : ""}">${icons[m]} ${m}</a></li>`).join("")}`).join("");
+  return `<div class="flex min-h-screen bg-base-200">
+    <aside class="w-64 bg-base-100 border-r border-base-300 flex flex-col">
+      <div class="p-4 flex items-center gap-2 border-b border-base-300">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-pink-400 to-sky-400 grid place-items-center text-lg">🥤</div>
+        <div><div class="font-bold leading-tight">Soda Dream</div><div class="text-xs opacity-60">Admin</div></div></div>
+      <div class="p-3"><input class="input input-bordered input-sm w-full" placeholder="Search apps & models…"></div>
+      <ul class="menu menu-sm px-2 flex-1">${nav}</ul>
+      <div class="p-3 border-t border-base-300 flex items-center gap-2 text-sm"><div class="avatar placeholder"><div class="bg-primary text-primary-content w-8 rounded-full"><span>A</span></div></div>
+        <span class="flex-1">admin</span><a class="btn btn-ghost btn-xs">View site</a></div>
+    </aside>
+    <div class="flex-1 min-w-0">
+      <div class="bg-base-100 border-b border-base-300 px-8 py-3 text-sm breadcrumbs"><ul><li>Menu</li><li>Menu items</li>${page === "edit" ? "<li>Dirty Dr. Fizz</li>" : ""}</ul></div>
+      <div class="p-8">${page === "list" ? unfoldList() : unfoldEdit()}</div>
+    </div></div>`;
+}
+function unfoldList() {
+  const badge = (on, yes, no, cls) => on ? `<span class="badge badge-sm ${cls}">${yes}</span>` : (no ? `<span class="badge badge-sm badge-ghost">${no}</span>` : "");
+  const rows = ITEMS.map((i, n) => `<tr class="hover ${state.selected.has(n) ? "bg-pink-50" : ""}">
+    <td><input type="checkbox" class="checkbox checkbox-sm" data-sel="${n}" ${state.selected.has(n) ? "checked" : ""}></td>
+    <td><a class="font-semibold link link-hover" data-edit>${i.name}</a></td>
+    <td><span class="badge badge-outline badge-sm">${i.cat}</span></td>
+    <td>${badge(i.active, "Active", "Archived", "badge-success")}</td>
+    <td>${badge(i.sold, "Sold out", "", "badge-error")}</td>
+    <td>${i.popular ? "⭐" : ""}</td><td class="text-right opacity-70">${i.order}</td></tr>`).join("");
+  return `<div class="flex items-center justify-between mb-6"><div><h1 class="text-2xl font-bold">Menu items</h1>
+      <p class="text-sm opacity-60">${ITEMS.length} items · ${ITEMS.filter(i => i.sold).length} sold out</p></div>
+      <button class="btn btn-primary btn-sm">+ Add menu item</button></div>
+    <div class="card bg-base-100 shadow-sm">
+      <div class="flex flex-wrap items-center gap-2 p-4 border-b border-base-300">
+        <input class="input input-bordered input-sm w-64" placeholder="Search name or description…">
+        <select class="select select-bordered select-sm"><option>All categories</option><option>Signature Sodas</option><option>Treats</option></select>
+        <select class="select select-bordered select-sm"><option>Any status</option><option>Active</option><option>Archived</option></select>
+        <label class="label cursor-pointer gap-2"><input type="checkbox" class="toggle toggle-sm toggle-error"><span class="text-sm">Sold out only</span></label>
+        <div class="ml-auto ${state.selected.size ? "" : "opacity-40 pointer-events-none"} flex items-center gap-2 text-sm">
+          ${state.selected.size} selected <button class="btn btn-sm btn-outline btn-error">Delete</button></div>
+      </div>
+      <div class="overflow-x-auto"><table class="table table-sm">
+        <thead><tr><th></th><th>Name</th><th>Category</th><th>Status</th><th>Stock</th><th>Popular</th><th class="text-right">Order</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <div class="p-4 border-t border-base-300 text-sm opacity-60">Showing 1–${ITEMS.length} of ${ITEMS.length}</div>
+    </div>`;
+}
+function unfoldEdit() {
+  const field = (label, input, help = "") => `<label class="form-control w-full"><div class="label"><span class="label-text font-medium">${label}</span></div>${input}${help ? `<div class="label"><span class="label-text-alt opacity-60">${help}</span></div>` : ""}</label>`;
+  return `<div class="flex items-center justify-between mb-6"><h1 class="text-2xl font-bold">Dirty Dr. Fizz</h1>
+      <div class="flex gap-2"><button class="btn btn-ghost btn-sm">History</button><button class="btn btn-outline btn-error btn-sm">Delete</button></div></div>
+    <div role="tablist" class="tabs tabs-bordered mb-4"><a role="tab" class="tab tab-active">General</a><a role="tab" class="tab">Sizes & prices</a></div>
+    <div class="grid lg:grid-cols-3 gap-6">
+      <div class="card bg-base-100 shadow-sm lg:col-span-2"><div class="card-body gap-2">
+        <div class="grid md:grid-cols-2 gap-4">
+          ${field("Name", '<input class="input input-bordered input-sm" value="Dirty Dr. Fizz">', "Slug: dirty-dr-fizz (never changes)")}
+          ${field("Category", '<select class="select select-bordered select-sm"><option>Signature Sodas</option></select>')}
+        </div>
+        ${field("Description", '<textarea class="textarea textarea-bordered" rows="3">Cola with coconut cream and a squeeze of lime.</textarea>')}
+        <h3 class="font-semibold mt-4">Sizes & prices</h3>
+        <table class="table table-sm"><thead><tr><th>Size</th><th>Price</th><th></th></tr></thead><tbody>
+          ${SIZES.map(([s, p]) => `<tr><td><select class="select select-bordered select-xs"><option>${s}</option></select></td>
+            <td><label class="input input-bordered input-xs flex items-center gap-1 w-28">$<input value="${p}" class="w-full"></label></td>
+            <td class="text-right"><button class="btn btn-ghost btn-xs">✕</button></td></tr>`).join("")}
+        </tbody></table><button class="btn btn-ghost btn-xs self-start">+ Add size</button>
+      </div></div>
+      <div class="flex flex-col gap-6">
+        <div class="card bg-base-100 shadow-sm"><div class="card-body p-4">
+          <h3 class="font-semibold">Photo</h3>
+          <div class="h-32 rounded-box bg-gradient-to-br from-pink-100 to-sky-100 grid place-items-center text-5xl">🥤</div>
+          <input type="file" class="file-input file-input-bordered file-input-sm w-full"></div></div>
+        <div class="card bg-base-100 shadow-sm"><div class="card-body p-4 gap-3">
+          <h3 class="font-semibold">Visibility</h3>
+          <label class="flex justify-between items-center"><span>Active <span class="text-xs opacity-60 block">Uncheck to archive</span></span><input type="checkbox" class="toggle toggle-success" checked></label>
+          <label class="flex justify-between items-center"><span>Sold out</span><input type="checkbox" class="toggle toggle-error"></label>
+          <label class="flex justify-between items-center"><span>Popular</span><input type="checkbox" class="toggle toggle-warning" checked></label>
+          ${field("Display order", '<input class="input input-bordered input-sm" value="0">')}
+        </div></div>
+      </div>
+    </div>
+    <div class="sticky bottom-12 mt-6 bg-base-100 border border-base-300 rounded-box p-3 flex justify-end gap-2 shadow">
+      <button class="btn btn-ghost btn-sm">Save and add another</button><button class="btn btn-ghost btn-sm">Save and continue editing</button>
+      <button class="btn btn-primary btn-sm">Save</button></div>`;
+}
+
+/* ---------------- Switcher + in-memory interactions ---------------- */
+function render() {
+  const v = VARIANTS[state.v];
+  document.getElementById("app").innerHTML = v.render(state.page);
+  document.getElementById("label").textContent = `${v.key} — ${v.name}`;
+  document.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("btn-primary", b.dataset.page === state.page));
+  document.getElementById("state").textContent = `variant=${v.key} page=${state.page} selected=[${[...state.selected].join(",")}]`;
+  localStorage.setItem("adminProto", JSON.stringify({ v: state.v, page: state.page }));
+}
+const go = d => { state.v = (state.v + d + VARIANTS.length) % VARIANTS.length; render(); };
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+document.querySelectorAll("[data-page]").forEach(b => b.onclick = () => { state.page = b.dataset.page; render(); });
+document.addEventListener("keydown", e => {
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1);
+});
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-edit]")) { e.preventDefault(); state.page = "edit"; render(); return; }
+  if (e.target.matches("a[href='#']")) e.preventDefault();
+});
+document.addEventListener("change", e => {
+  const n = e.target.dataset.sel; if (n === undefined) return;
+  e.target.checked ? state.selected.add(+n) : state.selected.delete(+n); render();
+});
+render();
+</script>
+</body>
+</html>
