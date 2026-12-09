@@ -83,13 +83,13 @@ Signup with name, email, password, and phone. A 6-digit code is "sent" through a
 
 ### Acceptance criteria
 
-- [ ] Signup creates a customer-role user with an unverified phone and sends a code.
-- [ ] Correct code verifies and links to an existing walk-in RewardsAccount, or creates one; points on the existing account carry over.
-- [ ] Wrong codes count attempts; after 5, or after 10 minutes, the code no longer works.
-- [ ] Resend is blocked for 60 seconds and issues a new code.
-- [ ] A RewardsAccount already linked to another user can't be claimed.
-- [ ] Unverified users see the verify banner on every customer page.
-- [ ] Verification and linking run in one transaction and are tested as a service.
+- [x] Signup creates a customer-role user with an unverified phone and sends a code.
+- [x] Correct code verifies and links to an existing walk-in RewardsAccount, or creates one; points on the existing account carry over.
+- [x] Wrong codes count attempts; after 5, or after 10 minutes, the code no longer works.
+- [x] Resend is blocked for 60 seconds and issues a new code.
+- [x] A RewardsAccount already linked to another user can't be claimed.
+- [x] Unverified users see the verify banner on every customer page.
+- [x] Verification and linking run in one transaction and are tested as a service.
 
 ---
 

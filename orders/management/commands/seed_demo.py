@@ -2,13 +2,29 @@
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.utils import timezone
 
+from accounts.models import PointsTransaction, RewardsAccount, User
 from menu.models import MenuCategory, MenuItem, Size
 from menu.tests.factories import MenuCategoryFactory, MenuItemFactory, MenuItemSizeFactory, SizeFactory
 
 DRINK_SIZES = ["Small", "Medium", "Large"]
+
+# (username, role, first name, last name, phone or None). Logins use DEMO_PASSWORD from .env.
+DEMO_USERS = [
+    ("admin", User.Role.ADMIN, "Avery", "Admin", None),
+    ("employee", User.Role.EMPLOYEE, "Emery", "Employee", None),
+    ("customer", User.Role.CUSTOMER, "Casey", "Customer", "8065550100"),
+]
+DEMO_CUSTOMER_POINTS = 25
+
+# A walk-in who earned points at the counter but has no online account yet. Sign up with this
+# phone number to see the points carry over.
+WALK_IN_PHONE = "8065550199"
+WALK_IN_POINTS = 60
 
 # (category, [(name, description, prices by size, sold out, popular)]). Drinks list Small/Medium/Large prices;
 # food has a single "Regular" price.
@@ -94,7 +110,7 @@ MENU = [
 
 
 class Command(BaseCommand):
-    help = "Seed a demo shop: menu categories, sizes, and items with prices (including sold-out items)."
+    help = "Seed a demo shop: menu, demo logins, and rewards accounts (including a walk-in-only one)."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete the demo data before seeding.")
@@ -102,6 +118,10 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, reset=False, **options):
         if reset:
+            PointsTransaction.objects.all().delete()
+            RewardsAccount.objects.all().delete()
+            User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()
+            self.stdout.write("Cleared demo logins and rewards accounts.")
             MenuItem.objects.all().delete()  # cascades to item sizes
             Size.objects.all().delete()
             MenuCategory.objects.all().delete()
@@ -109,6 +129,41 @@ class Command(BaseCommand):
 
         self.seed_menu()
         self.stdout.write(self.style.SUCCESS(f"Seeded {MenuItem.objects.count()} menu items."))
+        self.seed_users()
+        self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
+        self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
+
+    def seed_users(self):
+        password = settings.DEMO_PASSWORD
+        if not password:
+            self.stdout.write(self.style.WARNING("DEMO_PASSWORD is not set in .env; skipping demo logins."))
+            return
+        for username, role, first, last, phone in DEMO_USERS:
+            user, created = User.objects.get_or_create(
+                username=username,
+                defaults={"role": role, "first_name": first, "last_name": last, "email": f"{username}@example.com"},
+            )
+            if created:
+                user.set_password(password)
+                if phone:
+                    user.phone = phone
+                    user.phone_verified_at = timezone.now()
+                user.save()
+            if phone:
+                account = self.seed_rewards_account(phone, DEMO_CUSTOMER_POINTS)
+                if account.user_id is None:
+                    account.user = user
+                    account.save(update_fields=["user"])
+        self.stdout.write(
+            self.style.SUCCESS(f"Demo logins: {', '.join(u[0] for u in DEMO_USERS)} (password from .env).")
+        )
+
+    def seed_rewards_account(self, phone, points):
+        """Create a rewards account with starting points (written through the ledger) once."""
+        account, created = RewardsAccount.objects.get_or_create(phone=phone)
+        if created:
+            account.add_points(points, PointsTransaction.Kind.ADJUST)
+        return account
 
     def seed_menu(self):
         sizes = {name: SizeFactory(name=name, display_order=i) for i, name in enumerate(DRINK_SIZES)}

@@ -1,5 +1,8 @@
 import factory
 from django.contrib.auth import get_user_model
+from django.utils import timezone
+
+from accounts.models import RewardsAccount
 
 User = get_user_model()
 
@@ -30,3 +33,25 @@ class EmployeeFactory(UserFactory):
 
 class AdminFactory(UserFactory):
     role = User.Role.ADMIN
+
+
+class VerifiedCustomerFactory(UserFactory):
+    """A customer whose phone is verified and linked to a rewards account."""
+
+    phone = factory.Sequence(lambda n: f"806555{n:04d}")
+    phone_verified_at = factory.LazyFunction(timezone.now)
+    rewards_account = factory.RelatedFactory(
+        "accounts.tests.factories.RewardsAccountFactory",
+        factory_related_name="user",
+        phone=factory.SelfAttribute("..phone"),
+    )
+
+
+class RewardsAccountFactory(factory.django.DjangoModelFactory):
+    """A walk-in rewards account (no linked user) unless `user` is given."""
+
+    class Meta:
+        model = RewardsAccount
+
+    phone = factory.Sequence(lambda n: f"806777{n:04d}")
+    user = None

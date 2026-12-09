@@ -28,6 +28,27 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Implemented phase 3: signup, phone verification, rewards account linking
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 3
+2. approved, go ahead
+3. approved, go ahead
+4. approved, go ahead
+5. approved, go ahead
+6. approved, go ahead
+7. approved, go ahead
+8. approved, go ahead
+9. When verified, it does not say I have 60 points, but it does say the rest. On the number that is already taken, let's have the warning message pop up and remove the text that says we'll text you a 6 digit code. That is confusing to customers. everything else works
+10. works now, go ahead
+11. (CLAUDE.md question) Are these necessary? / (PROMPTS.md question) Yes, add a log
+12. (CLAUDE.md follow-up) Add the two lines (Recommended)
+
+### Summary
+- **Outcome:** Claude added phone verification fields to `User`, a `RewardsAccount` (unique 10-digit phone, optional one-to-one user, saved points balance), and a minimal `PointsTransaction` ledger with `RewardsAccount.add_points()` (migration `accounts/0002`). It also added `accounts/sms.py` (prints to the console; tests use an in-memory outbox) and `accounts/services.py` (`send_phone_code`, `resend_wait_seconds`, `verify_phone`). The customer pages are signup (email doubles as the username), verify phone with a live resend countdown, and a verify banner in `base.html`, plus Sign up links. Django admin got phone fields and a rewards account page with a read-only ledger. `seed_demo` now creates `admin`/`employee`/`customer` logins from `DEMO_PASSWORD` and a walk-in-only account, (806) 555-0199, with 60 points. Through TDD, the user approved three behaviors. (1) Verifying links to an existing walk-in account and keeps its points, or creates a new account, and refuses an account linked to someone else. (2) Five wrong codes, or 10 minutes, kill the code. (3) Resend waits 60 seconds and replaces the old code. The phase ended with 61 tests passing and Ruff clean. All seven Phase 3 criteria were ticked, and two lines (normalize phones; points only via `add_points`) were added to CLAUDE.md.
+- **Deviations:** `PointsTransaction` and `add_points` arrived in Phase 3 rather than Phase 13, so the seeded walk-in's points go through the ledger. After the manual check, the user asked for the "phone already taken" error to appear as a pop-up (now a DaisyUI modal, shown only for that error) and for the "We'll text you a 6-digit code" hint to be removed. The user asked whether the four proposed CLAUDE.md lines were necessary. Claude recommended keeping only the two that guard later phases, and the user agreed.
+- **Sideways:** (1) The first run of Behavior 1 failed on `NotImplementedError`, not an assertion. Claude made the stub a no-op to get a real RED. (2) To keep wrong-guess attempts from being rolled back, Claude first split `verify_phone` into two transactions. It caught that this broke the "one transaction" criterion before moving on, and restructured it so the error is raised after a single atomic block commits. (3) The expiry test first failed because the `clock` fixture captured "now" before the code was sent. The fixture now jumps forward from the moment it's called. (4) The reported missing "60 points" message was not a bug. A database check showed that every test signup used a new phone number, and the seeded walk-in (806) 555-0199 was still unlinked.
+
 ## 2026-12-08 — Implemented phase 2: read-only menu browsing
 
 ### Prompts

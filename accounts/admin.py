@@ -1,17 +1,18 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import User
+from .models import PointsTransaction, RewardsAccount, User
 
 
 @admin.register(User)
 class SodaDreamUserAdmin(UserAdmin):
     list_display = ("username", "email", "first_name", "last_name", "role", "is_active")
     list_filter = ("role", "is_active")
-    readonly_fields = ("is_staff", "is_superuser", "last_login", "date_joined")
+    search_fields = ("username", "email", "first_name", "last_name", "phone")
+    readonly_fields = ("is_staff", "is_superuser", "phone_verified_at", "last_login", "date_joined")
     fieldsets = (
         (None, {"fields": ("username", "password")}),
-        ("Personal info", {"fields": ("first_name", "last_name", "email")}),
+        ("Personal info", {"fields": ("first_name", "last_name", "email", "phone", "phone_verified_at")}),
         (
             "Role and access",
             {
@@ -22,3 +23,24 @@ class SodaDreamUserAdmin(UserAdmin):
         ("Dates", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("username", "email", "role", "password1", "password2")}),)
+
+
+class PointsTransactionInline(admin.TabularInline):
+    model = PointsTransaction
+    extra = 0
+    can_delete = False
+    fields = ("created_at", "kind", "points", "created_by")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        # Points change only through RewardsAccount.add_points so the balance and ledger stay in step.
+        return False
+
+
+@admin.register(RewardsAccount)
+class RewardsAccountAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "user", "points_balance", "created_at")
+    search_fields = ("phone", "user__username", "user__email", "user__first_name", "user__last_name")
+    readonly_fields = ("points_balance", "created_at")
+    autocomplete_fields = ("user",)
+    inlines = [PointsTransactionInline]

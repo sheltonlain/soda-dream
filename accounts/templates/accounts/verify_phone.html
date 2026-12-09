@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Verify your phone · Soda Dream{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow max-w-sm mx-auto mt-8">
+  <div class="card-body gap-3">
+    <h1 class="card-title text-2xl">Verify your phone</h1>
+    {% if phone %}
+      <p class="text-sm">Enter the 6-digit code we texted to <strong>{{ phone }}</strong>. Codes expire after 10 minutes.</p>
+      <form method="post" class="flex flex-col gap-3" novalidate>
+        {% csrf_token %}
+        <label class="form-control">
+          <span class="label-text">Code</span>
+          <input type="text" name="code" value="{{ form.code.value|default:'' }}" inputmode="numeric" autocomplete="one-time-code"
+                 maxlength="6" class="input input-bordered w-full text-center text-2xl tracking-widest {% if form.code.errors %}input-error{% endif %}" autofocus required>
+          {% for error in form.code.errors %}<span class="text-error text-sm mt-1">{{ error }}</span>{% endfor %}
+        </label>
+        <button type="submit" class="btn btn-primary">Verify</button>
+      </form>
+      <form method="post" action="{% url 'accounts:resend_code' %}" class="text-center">
+        {% csrf_token %}
+        {% if resend_wait %}
+          <button type="submit" id="resend-btn" class="btn btn-ghost btn-sm" disabled>Resend code in <span id="resend-wait">{{ resend_wait }}</span>s</button>
+          <script>
+            (() => {
+              let left = {{ resend_wait }};
+              const btn = document.getElementById("resend-btn");
+              const timer = setInterval(() => {
+                left -= 1;
+                if (left > 0) { document.getElementById("resend-wait").textContent = left; return; }
+                clearInterval(timer);
+                btn.disabled = false;
+                btn.textContent = "Resend code";
+              }, 1000);
+            })();
+          </script>
+        {% else %}
+          <button type="submit" class="btn btn-ghost btn-sm">{% if has_code %}Resend code{% else %}Send code{% endif %}</button>
+        {% endif %}
+      </form>
+    {% else %}
+      <p>There's no phone number on your account. Please ask staff for help.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

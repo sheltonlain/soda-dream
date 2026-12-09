@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Sign up · Soda Dream{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow max-w-md mx-auto mt-8">
+  <form method="post" class="card-body gap-3" novalidate>
+    {% csrf_token %}
+    <h1 class="card-title text-2xl">Create your account</h1>
+    <p class="text-sm opacity-70">Order ahead and earn 1 point per dollar. Already earned points in the shop? Use the same phone number and they'll carry over.</p>
+    {% if form.non_field_errors %}
+      <div role="alert" class="alert alert-error">{{ form.non_field_errors|join:" " }}</div>
+    {% endif %}
+    {% for field in form %}
+      <label class="form-control">
+        <span class="label-text">{{ field.label }}</span>
+        <input type="{% if 'password' in field.name %}password{% elif field.name == 'email' %}email{% elif field.name == 'phone' %}tel{% else %}text{% endif %}"
+               name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+               {% if 'password' not in field.name %}value="{{ field.value|default:'' }}"{% endif %}
+               class="input input-bordered w-full {% if field.errors %}input-error{% endif %}"
+               {% if field.name == 'email' %}autocomplete="email"{% elif field.name == 'phone' %}autocomplete="tel" placeholder="(806) 555-0123"{% elif 'password' in field.name %}autocomplete="new-password"{% endif %}
+               required>
+        {% for error in field.errors %}<span class="text-error text-sm mt-1">{{ error }}</span>{% endfor %}
+      </label>
+    {% endfor %}
+    <button type="submit" class="btn btn-primary mt-2">Sign up</button>
+    {% if phone_taken %}
+      <dialog id="phone-taken-modal" class="modal">
+        <div class="modal-box">
+          <h3 class="text-lg font-bold">Phone number already in use</h3>
+          <p class="py-4">{{ form.phone.errors.0 }}</p>
+          <div class="modal-action">
+            <button type="button" class="btn btn-primary" onclick="this.closest('dialog').close()">OK</button>
+          </div>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button>close</button></form>
+      </dialog>
+      <script>document.getElementById("phone-taken-modal").showModal();</script>
+    {% endif %}
+    <p class="text-sm text-center">Already have an account? <a href="{% url 'accounts:login' %}" class="link">Log in</a></p>
+  </form>
+</div>
+{% endblock %}

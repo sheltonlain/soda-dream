@@ -9,7 +9,7 @@
       <div role="alert" class="alert alert-error">{{ form.non_field_errors|join:" " }}</div>
     {% endif %}
     <label class="form-control">
-      <span class="label-text">Username</span>
+      <span class="label-text">Email or username</span>
       <input type="text" name="username" value="{{ form.username.value|default:'' }}" class="input input-bordered w-full" autocomplete="username" required autofocus>
     </label>
     <label class="form-control">
@@ -18,6 +18,7 @@
     </label>
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit" class="btn btn-primary mt-2">Log in</button>
+    <p class="text-sm text-center">New here? <a href="{% url 'accounts:signup' %}" class="link">Create an account</a></p>
   </form>
 </div>
 {% endblock %}

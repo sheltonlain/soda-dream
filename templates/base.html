@@ -36,12 +36,19 @@
           <button type="submit" class="btn btn-outline btn-sm">Log out</button>
         </form>
       {% else %}
+        <a href="{% url 'accounts:signup' %}" class="btn btn-ghost btn-sm">Sign up</a>
         <a href="{% url 'accounts:login' %}" class="btn btn-primary btn-sm">Log in</a>
       {% endif %}
     </div>
   </nav>
 
   <main class="max-w-6xl mx-auto p-4">
+    {% if user.is_authenticated and user.needs_phone_verification and request.resolver_match.url_name != "verify_phone" %}
+      <div role="alert" class="alert alert-warning mb-4" id="verify-banner">
+        <span>Verify your phone number to check out and earn rewards.</span>
+        <a href="{% url 'accounts:verify_phone' %}" class="btn btn-sm">Verify phone</a>
+      </div>
+    {% endif %}
     {% if messages %}
       {% for message in messages %}
         <div role="alert" class="alert alert-{{ message.tags|default:'info' }} mb-4">{{ message }}</div>
