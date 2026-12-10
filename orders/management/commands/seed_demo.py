@@ -62,14 +62,20 @@ BOARD_CUSTOMERS = [
 # Today's orders on the staff board: (regular's username, or a walk-in's name; status; minutes since placed;
 # pickup in 15-minute slots from the next slot, None for walk-ins; lines as in DEMO_CART).
 # The walk-in "Alex" uses the walk-in rewards account, so Find works by phone (806-555-0199).
+# Urgency on the board: Alex waits 7 min (amber); Casey 14 min (red); Sam's preparing order is late (red);
+# Taylor has sat in Ready ~15 min (red); Riley's later order and Maya's tomorrow order wait in Upcoming.
 BOARD_ORDERS = [
     ("maya", Order.Status.PLACED, 1, 1, [("Strawberry Dream", "Medium", 1, {}), ("Sugar Cookie", "Regular", 1, {})]),
-    ("sam", Order.Status.PLACED, 4, 2, [("Root Beer Float", "Large", 1, {})]),
+    ("sam", Order.Status.PLACED, 4, 1, [("Root Beer Float", "Large", 1, {})]),
+    ("riley", Order.Status.PLACED, 6, 5, [("Cherry Limeade", "Large", 1, {})]),
+    ("maya", Order.Status.PLACED, 10, 96, [("Orange Cream Float", "Medium", 1, {})]),
     ("jordan", Order.Status.PREPARING, 12, 0, [("Dirty Dr. Fizz", "Large", 2, {"Vanilla": 2})]),
+    ("sam", Order.Status.PREPARING, 25, -1, [("Sugar Cookie", "Regular", 3, {})]),
+    ("Casey", Order.Status.PREPARING, 14, None, [("Root Beer Float", "Medium", 1, {})]),
     (
         "Alex",
         Order.Status.PREPARING,
-        3,
+        7,
         None,
         [("Cherry Limeade", "Small", 1, {}), ("Pretzel Bites", "Regular", 1, {})],
     ),
@@ -80,7 +86,7 @@ BOARD_ORDERS = [
         -1,
         [("Build Your Own Soda", "Medium", 1, {"Root Beer": 1, "Vanilla": 1, "Vanilla Cream": 1})],
     ),
-    ("Taylor", Order.Status.READY, 9, None, [("Chocolate Chip Cookie", "Regular", 2, {})]),
+    ("Taylor", Order.Status.READY, 25, None, [("Chocolate Chip Cookie", "Regular", 2, {})]),
 ]
 
 # (category, min choices, max choices or None, [(add-in, price, sold out)]). Bases: exactly one, on Build Your Own.

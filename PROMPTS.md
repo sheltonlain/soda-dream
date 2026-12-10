@@ -28,6 +28,34 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 11: board urgency, Upcoming lane, Ready timers
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 11
+2. yes, go ahead
+3. yes, go ahead
+4. yes, go ahead
+5. yes, go ahead
+6. yes, go ahead
+7. yes, go ahead
+8. yes, go ahead
+9. yes, verified, go ahead
+10. is the update to Claude necessary? but yes to the rest
+
+### Summary
+- **Outcome:** Added `Order.urgency(now)` (amber/red levels and "due in / late / waiting" labels at the PRD
+  thresholds), `Order.is_upcoming(now, window)` with the window from StoreSettings, a collapsed Upcoming lane
+  that stays open across polls and opens when Find matches, Ready timers from the Ready status change, a color
+  legend, and seed orders covering every color plus today/tomorrow Upcoming orders. TDD covered three
+  behaviors (urgency thresholds, Upcoming split, Ready waiting time); all approved as proposed. 269 tests pass.
+- **Deviations:** Approved every proposal as given. Asked whether the proposed CLAUDE.md line was necessary;
+  Claude said no (board-only detail, discoverable in code), so CLAUDE.md was left unchanged.
+- **Sideways:** Behavior 1 was tested with three test functions (online, walk-in, Ready) instead of one,
+  noted when presented. The Upcoming test first failed with a KeyError, not an assertion, so an empty
+  `upcoming` context was scaffolded before showing RED. A seed order first named "Cream Soda", which is an
+  add-in, not a menu item; caught before running. The seed test caught Sam's order landing in Upcoming
+  depending on the time of day; moved it one slot closer.
+
 ## 2026-12-10 — Implemented phase 10: staff live board basics
 
 ### Prompts

@@ -25,6 +25,24 @@ def sold_out_message(names):
     return f"{listed} are sold out. Remove or edit them to check out."
 
 
+def _whole_minutes(span):
+    """Completed minutes in a timedelta (4 min 59 s is 4)."""
+    return max(0, int(span.total_seconds() // 60))
+
+
+def _minutes_up(span):
+    """Minutes in a timedelta, rounded up (10 min 1 s is 11), so a label never looks safer than its color."""
+    return -int(-span.total_seconds() // 60)
+
+
+def _duration(minutes):
+    """'25 min', '1 hr', '2 hr 5 min'."""
+    hours, minutes = divmod(minutes, 60)
+    if not hours:
+        return f"{minutes} min"
+    return f"{hours} hr {minutes} min" if minutes else f"{hours} hr"
+
+
 class PlacedOrderManager(models.Manager):
     """Staff-facing manager: hides carts (online carts and POS drafts)."""
 
@@ -164,6 +182,41 @@ class Order(models.Model):
     def is_new(self, now):
         """True for a placed order that arrived within the last couple of minutes."""
         return self.status == self.Status.PLACED and now - self.status_since() < self.NEW_FOR
+
+    def is_upcoming(self, now, window):
+        """True for a placed order due more than `window` (a timedelta) from now: it waits in the Upcoming lane."""
+        return self.status == self.Status.PLACED and self.pickup_time is not None and self.pickup_time - now > window
+
+    def entered_board_at(self):
+        """When the order was placed or rung up. Uses the board query's `entered_board_at` when present."""
+        annotated = getattr(self, "board_entered_at", None)
+        if annotated is not None:
+            return annotated
+        first = self.status_changes.order_by("changed_at", "pk").first()
+        return first.changed_at if first else self.created_at
+
+    DUE_SOON = timedelta(minutes=10)  # online: amber when due within this
+    WAIT_AMBER = timedelta(minutes=5)  # walk-ins: amber after waiting longer than this
+    WAIT_RED = timedelta(minutes=10)  # walk-ins and Ready orders: red after waiting longer than this
+
+    def urgency(self, now):
+        """How urgent this order is on the board, with its card label.
+
+        Ready orders: how long they've sat in Ready. Online orders: time to pickup. Walk-ins: time since rung up.
+        """
+        if self.status == self.Status.READY:
+            waited = now - self.status_since()
+            return Urgency("red" if waited > self.WAIT_RED else "normal", f"waiting {_whole_minutes(waited)} min")
+        if self.pickup_time is None:
+            waited = now - self.entered_board_at()
+            level = "red" if waited > self.WAIT_RED else "amber" if waited > self.WAIT_AMBER else "normal"
+            return Urgency(level, f"waiting {_whole_minutes(waited)} min")
+        until = self.pickup_time - now
+        if until < timedelta(0):
+            return Urgency("red", f"{_minutes_up(-until)} min late")
+        if until == timedelta(0):
+            return Urgency("amber", "due now")
+        return Urgency("amber" if until <= self.DUE_SOON else "normal", f"due in {_duration(_minutes_up(until))}")
 
     def set_gift_card(self, gift_card, account):
         """Choose (or with None, clear) the gift card this cart will be paid with."""
@@ -401,6 +454,12 @@ class OrderItemAddIn(models.Model):
 
     def total(self):
         return self.price_each() * self.quantity
+
+
+@dataclass(frozen=True)
+class Urgency:
+    level: str  # normal, amber, or red
+    label: str  # "due in 5 min", "3 min late", "waiting 7 min"
 
 
 @dataclass(frozen=True)

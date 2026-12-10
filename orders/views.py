@@ -466,15 +466,27 @@ def _board_time_label(order, now):
 def _board_context(find, error=None):
     find = (find or "").strip()
     now = local_now()
+    window_minutes = StoreSettings.load().upcoming_window_minutes
+    window = timedelta(minutes=window_minutes)
     orders = list(board_orders(find))
     for order in orders:
         order.show_new = order.is_new(now)
         order.time_label = _board_time_label(order, now)
+        order.urgency_now = order.urgency(now)
+    upcoming = [o for o in orders if o.is_upcoming(now, window)]
+    on_board = [o for o in orders if not o.is_upcoming(now, window)]
     columns = [
-        {"status": status, "title": title, "orders": [o for o in orders if o.status == status]}
+        {"status": status, "title": title, "orders": [o for o in on_board if o.status == status]}
         for status, title in BOARD_COLUMNS
     ]
-    return {"columns": columns, "find": find, "found_count": len(orders), "board_error": error}
+    return {
+        "columns": columns,
+        "upcoming": upcoming,
+        "upcoming_window": window_minutes,
+        "find": find,
+        "found_count": len(orders),
+        "board_error": error,
+    }
 
 
 @role_required(*STAFF_ROLES)

@@ -1,12 +1,16 @@
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.core.management import call_command
+from django.utils import timezone
 
 from accounts.models import RewardsAccount, User
 from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize
 from menu.queries import menu_items
-from orders.models import Order
+from orders.management.commands.seed_demo import BOARD_ORDERS
+from orders.models import Order, StoreSettings
+from orders.slots import local_now
 from orders.tests.factories import OrderFactory
 from payments.models import GiftCard, Payment
 
@@ -137,7 +141,7 @@ def test_seed_demo_puts_todays_orders_in_every_board_column(settings):
     call_command("seed_demo")  # rerun must not add a second set
 
     orders = list(board_orders())
-    assert len(orders) == 6
+    assert len(orders) == len(BOARD_ORDERS)
     statuses = {o.status for o in orders}
     assert statuses == {Order.Status.PLACED, Order.Status.PREPARING, Order.Status.READY}
     assert {o.order_type for o in orders} == {Order.Type.ONLINE, Order.Type.IN_STORE}
@@ -147,5 +151,12 @@ def test_seed_demo_puts_todays_orders_in_every_board_column(settings):
     assert [o.customer_name for o in board_orders("806-555-0199")] == ["Alex"]  # the walk-in rewards account
     assert list(Order.objects.exclude(status__in=statuses)) == [real]
 
+    now = local_now()
+    window = timedelta(minutes=StoreSettings.load().upcoming_window_minutes)
+    assert {o.urgency(now).level for o in orders} >= {"amber", "red"}  # the board shows every urgency color
+    upcoming = [o for o in orders if o.is_upcoming(now, window)]
+    assert len(upcoming) == 2
+    assert any(timezone.localtime(o.pickup_time).date() > now.date() for o in upcoming)  # tomorrow's order
+
     call_command("seed_demo", reset=True)
-    assert len(board_orders()) == 6
+    assert len(board_orders()) == len(BOARD_ORDERS)

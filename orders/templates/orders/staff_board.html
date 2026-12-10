@@ -35,6 +35,18 @@
   document.getElementById("id_find").addEventListener("input", () => { boardLastTyped = Date.now(); });
   function boardCanRefresh() { return Date.now() - boardLastTyped > 3000; }
 
+  // Keep the Upcoming lane open or closed as staff left it when the poll swaps the columns in.
+  let upcomingOpen = false;
+  document.addEventListener("toggle", (event) => {
+    if (event.target.id === "upcoming-lane" && !event.target.hasAttribute("data-find-open")) {
+      upcomingOpen = event.target.open;
+    }
+  }, true);
+  document.body.addEventListener("htmx:afterSwap", () => {
+    const lane = document.getElementById("upcoming-lane");
+    if (lane && upcomingOpen) lane.open = true;
+  });
+
   function closeDrawer() { document.getElementById("drawer").innerHTML = ""; }
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDrawer(); });
 </script>

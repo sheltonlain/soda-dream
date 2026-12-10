@@ -1,12 +1,18 @@
 {% url 'orders:staff_order_detail' order.pk as detail_url %}
 {# Clicking anywhere on the card except its button or link opens the detail drawer. #}
-<article id="order-{{ order.pk }}" data-testid="board-card"
-         class="card bg-base-100 border shadow-sm cursor-pointer hover:shadow-md transition
-                {% if order.show_new %}border-accent ring-2 ring-accent{% else %}border-base-300{% endif %}"
+{% with urgency=order.urgency_now %}
+<article id="order-{{ order.pk }}" data-testid="board-card" data-urgency="{{ urgency.level }}"
+         class="card bg-base-100 border border-l-8 shadow-sm cursor-pointer hover:shadow-md transition
+                {% if order.show_new %}border-accent ring-2 ring-accent{% else %}border-base-300{% endif %}
+                {% if urgency.level == 'red' %}border-l-error{% elif urgency.level == 'amber' %}border-l-warning{% elif order.status == 'ready' %}border-l-success{% else %}border-l-base-300{% endif %}"
          hx-get="{{ detail_url }}" hx-target="#drawer" hx-trigger="click[!event.target.closest('button, a')]">
   <div class="card-body p-3 gap-1">
     <div class="flex justify-between items-start">
-      <div class="text-xl font-bold leading-tight">{{ order.time_label }}</div>
+      <div>
+        <div class="text-xl font-bold leading-tight">{{ order.time_label }}</div>
+        <div class="text-xs {% if urgency.level == 'red' %}text-error font-bold{% elif urgency.level == 'amber' %}text-warning font-semibold{% else %}opacity-60{% endif %}"
+             data-testid="urgency-label">{% if order.status == 'ready' %}Ready · {% endif %}{{ urgency.label }}</div>
+      </div>
       <a href="{{ detail_url }}" hx-get="{{ detail_url }}" hx-target="#drawer"
          class="link link-hover text-xs opacity-60">#{{ order.pk }}</a>
     </div>
@@ -38,3 +44,4 @@
     {% endif %}
   </div>
 </article>
+{% endwith %}

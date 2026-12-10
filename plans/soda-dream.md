@@ -237,10 +237,10 @@ Urgency on each board card, from a tested model method: amber when due within 10
 
 ### Acceptance criteria
 
-- [ ] Urgency method is tested at each threshold boundary for online, in-store, and Ready orders.
-- [ ] Orders beyond the upcoming window appear only in the collapsed Upcoming lane and move into Placed as their time approaches.
-- [ ] Ready cards show waiting time based on when they entered Ready.
-- [ ] Colors and labels update on each poll.
+- [x] Urgency method is tested at each threshold boundary for online, in-store, and Ready orders.
+- [x] Orders beyond the upcoming window appear only in the collapsed Upcoming lane and move into Placed as their time approaches.
+- [x] Ready cards show waiting time based on when they entered Ready.
+- [x] Colors and labels update on each poll.
 
 ---
 

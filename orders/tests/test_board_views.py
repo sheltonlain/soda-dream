@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.tests.factories import RewardsAccountFactory
-from orders.models import Order
+from orders.models import Order, OrderStatusChange, StoreSettings
 from orders.tests.factories import CartFactory, OrderFactory, OrderItemAddInFactory, OrderItemFactory
 from payments.models import Payment
 
@@ -198,3 +198,70 @@ def test_order_detail_without_htmx_is_a_full_page(client, employee):
 
     content = response.content.decode()
     assert "<html" in content and "Maya Lopez" in content and 'data-testid="drawer"' not in content
+
+
+def _board_names(response):
+    columns = {c["status"]: [o.customer_name for o in c["orders"]] for c in response.context["columns"]}
+    return columns, [o.customer_name for o in response.context["upcoming"]]
+
+
+def test_placed_orders_beyond_the_upcoming_window_wait_in_the_upcoming_lane_until_it_comes_near(
+    client, employee, clock
+):
+    StoreSettings.objects.create(upcoming_window_minutes=20)
+    now = clock.now
+    placed(employee, customer_name="Soon", pickup_time=now + timedelta(minutes=20))
+    placed(employee, customer_name="Later", pickup_time=now + timedelta(minutes=21))
+    placed(employee, customer_name="Tomorrow", pickup_time=now + timedelta(days=1))
+    OrderFactory(status=Order.Status.PREPARING, customer_name="Early start", pickup_time=now + timedelta(hours=2))
+    client.force_login(employee)
+
+    columns, upcoming = _board_names(client.get(BOARD))
+    assert columns["placed"] == ["Soon"]
+    assert columns["preparing"] == ["Early start"]  # only Placed orders wait in Upcoming
+    assert upcoming == ["Later", "Tomorrow"]
+
+    clock.now = now + timedelta(minutes=1)  # Later is now 20 minutes out
+    columns, upcoming = _board_names(client.get(BOARD, **HTMX))
+    assert columns["placed"] == ["Soon", "Later"]
+    assert upcoming == ["Tomorrow"]
+
+
+def test_ready_cards_count_waiting_time_from_when_the_order_became_ready(client, employee, clock):
+    def ready(name, placed_ago, ready_ago):
+        order = placed(employee, customer_name=name, pickup_time=clock.now + timedelta(minutes=5))
+        order.advance(by=employee)
+        order.advance(by=employee)
+        stamps = [placed_ago, placed_ago - 5, ready_ago]  # placed, preparing, ready (minutes ago)
+        for change, ago in zip(order.status_changes.order_by("pk"), stamps, strict=True):
+            OrderStatusChange.objects.filter(pk=change.pk).update(changed_at=clock.now - timedelta(minutes=ago))
+        return order
+
+    fresh = ready("Fresh", placed_ago=20, ready_ago=3)
+    stale = ready("Stale", placed_ago=30, ready_ago=12)
+    client.force_login(employee)
+
+    html = client.get(BOARD, **HTMX).content.decode()
+    fresh_card = html.split(f'id="order-{fresh.pk}"')[1].split("</article>")[0]
+    stale_card = html.split(f'id="order-{stale.pk}"')[1].split("</article>")[0]
+    assert "waiting 3 min" in fresh_card
+    assert 'data-urgency="normal"' in fresh_card
+    assert "waiting 12 min" in stale_card
+    assert 'data-urgency="red"' in stale_card
+
+
+def test_upcoming_lane_is_collapsed_unless_find_matches_an_order_in_it(client, employee, clock):
+    placed(employee, customer_name="Tomorrow Tess", pickup_time=clock.now + timedelta(days=1))
+    placed(employee, customer_name="Soon Sam", pickup_time=clock.now + timedelta(minutes=10))
+    client.force_login(employee)
+
+    def lane(response):
+        html = response.content.decode()
+        return html.split('data-testid="upcoming-lane"')[1].split("</details>")[0]
+
+    collapsed = lane(client.get(BOARD))
+    assert "Tomorrow Tess" in collapsed
+    assert "Tomorrow" in collapsed.split("Tomorrow Tess")[0]  # tomorrow's orders show their day
+    assert "open" not in collapsed.split(">")[0]
+    assert "open" in lane(client.get(BOARD, {"find": "tess"}, **HTMX)).split(">")[0]
+    assert "open" not in lane(client.get(BOARD, {"find": "sam"}, **HTMX)).split(">")[0]

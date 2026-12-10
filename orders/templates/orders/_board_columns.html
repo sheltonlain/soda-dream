@@ -7,6 +7,33 @@
     <a href="{% url 'orders:staff_board' %}" class="btn btn-xs">Clear</a>
   </div>
 {% endif %}
+{# Placed orders due beyond the upcoming window. Collapsed unless opened (kept open across polls) or Find matches one. #}
+<details id="upcoming-lane" data-testid="upcoming-lane" class="bg-base-100 rounded-box shadow-sm mb-4"
+         {% if find and upcoming %}open data-find-open{% endif %}>
+  <summary class="px-4 py-2 font-semibold cursor-pointer flex items-center gap-2">
+    Upcoming · pickup more than {{ upcoming_window }} min away
+    <span class="badge">{{ upcoming|length }}</span>
+  </summary>
+  <div class="flex flex-wrap gap-2 px-4 pb-3">
+    {% for order in upcoming %}
+      <button type="button" class="btn btn-sm btn-outline normal-case font-normal" data-testid="upcoming-order"
+              hx-get="{% url 'orders:staff_order_detail' order.pk %}" hx-target="#drawer">
+        <b>{{ order.time_label }}</b> · {{ order.customer_name|default:"Guest" }} ·
+        {% with n=order.items.all|length %}{{ n }} item{{ n|pluralize }}{% endwith %}
+        <span class="opacity-60">({{ order.urgency_now.label }})</span>
+      </button>
+    {% empty %}
+      <span class="text-sm opacity-50">Nothing scheduled ahead</span>
+    {% endfor %}
+    <p class="w-full text-xs opacity-50">These move into Placed on their own when pickup is {{ upcoming_window }} min away.</p>
+  </div>
+</details>
+<div class="flex flex-wrap gap-3 text-xs opacity-70 mb-2" aria-label="Card colors">
+  <span><span class="inline-block w-3 h-3 rounded-sm align-middle bg-base-300"></span> due later</span>
+  <span><span class="inline-block w-3 h-3 rounded-sm align-middle bg-warning"></span> due in 10 min or less / walk-in waiting 5+ min</span>
+  <span><span class="inline-block w-3 h-3 rounded-sm align-middle bg-error"></span> late / walk-in waiting 10+ min / ready 10+ min</span>
+  <span><span class="inline-block w-3 h-3 rounded-sm align-middle bg-success"></span> ready</span>
+</div>
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
   {% for column in columns %}
     <section class="bg-base-100 rounded-box shadow-sm flex flex-col min-h-[300px]" data-column="{{ column.status }}">

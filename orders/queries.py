@@ -2,7 +2,7 @@
 
 import re
 
-from django.db.models import Max, Q
+from django.db.models import Max, Min, Q
 from django.db.models.functions import Coalesce
 
 from .models import Order
@@ -33,7 +33,10 @@ def board_orders(find=""):
     orders = (
         Order.objects.filter(status__in=BOARD_STATUSES)
         .select_related("rewards_account")
-        .annotate(status_changed_at=Max("status_changes__changed_at"))  # for Order.status_since()
+        .annotate(
+            status_changed_at=Max("status_changes__changed_at"),  # for Order.status_since()
+            board_entered_at=Min("status_changes__changed_at"),  # for Order.entered_board_at()
+        )
         .prefetch_related("items__item_size__item", "items__item_size__size", "items__add_ins__add_in")
         .order_by(Coalesce("pickup_time", "created_at"), "pk")
     )
