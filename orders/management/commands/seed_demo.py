@@ -1,5 +1,6 @@
 """Seed a demo shop. Extended in each plan phase; safe to run more than once."""
 
+from datetime import time
 from decimal import Decimal
 
 from django.conf import settings
@@ -17,9 +18,12 @@ from menu.tests.factories import (
     MenuItemSizeFactory,
     SizeFactory,
 )
-from orders.models import Order
+from orders.models import Order, SlotOverride, StoreHours, StoreSettings
 
 DRINK_SIZES = ["Small", "Medium", "Large"]
+
+# Store hours by weekday (0 = Monday): (open, close). Every day is open so the demo works any day.
+STORE_HOURS = {day: (time(7), time(21)) for day in range(6)} | {6: (time(10), time(18))}
 
 # (username, role, first name, last name, phone or None). Logins use DEMO_PASSWORD from .env.
 DEMO_USERS = [
@@ -166,7 +170,7 @@ MENU = [
 
 
 class Command(BaseCommand):
-    help = "Seed a demo shop: menu with add-ins, demo logins, and rewards accounts (including a walk-in-only one)."
+    help = "Seed a demo shop: menu with add-ins, store hours, demo logins, and rewards accounts (one walk-in-only)."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete the demo data before seeding.")
@@ -176,6 +180,10 @@ class Command(BaseCommand):
         if reset:
             Order.all_objects.all().delete()  # cascades to order lines
             self.stdout.write("Cleared orders and carts.")
+            SlotOverride.objects.all().delete()
+            StoreHours.objects.all().delete()
+            StoreSettings.objects.all().delete()
+            self.stdout.write("Cleared store hours, slot overrides, and settings.")
             PointsTransaction.objects.all().delete()
             RewardsAccount.objects.all().delete()
             User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()
@@ -191,9 +199,23 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(f"Seeded {MenuItem.objects.count()} menu items and {AddIn.objects.count()} add-ins.")
         )
+        self.seed_store()
         self.seed_users()
         self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
         self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
+
+    def seed_store(self):
+        """Store settings (defaults: 8.25% tax, 15-minute lead time) and opening hours, once."""
+        settings_row = StoreSettings.load()
+        for day, (open_time, close_time) in STORE_HOURS.items():
+            StoreHours.objects.get_or_create(
+                day_of_week=day, defaults={"open_time": open_time, "close_time": close_time}
+            )
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Store hours set for 7 days; {settings_row.default_slot_capacity} orders per 15-minute slot."
+            )
+        )
 
     def seed_users(self):
         password = settings.DEMO_PASSWORD

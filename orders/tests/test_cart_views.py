@@ -135,7 +135,7 @@ def test_sold_out_cart_line_hints_to_remove_it(client, customer, line):
     line.item_size.item.save()
 
     text = " ".join(client.get(reverse("orders:cart")).content.decode().split())  # collapse template whitespace
-    assert "Sold out today. Remove it to check out." in text
+    assert "Sold out. Remove it to check out." in text
 
 
 def test_cart_survives_logout_and_login(client, customer, line):

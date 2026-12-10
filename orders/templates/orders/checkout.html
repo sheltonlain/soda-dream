@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Checkout · Soda Dream{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-4">
+  <h1 class="text-3xl font-bold">Checkout</h1>
+
+  <section class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-lg">Pickup time</h2>
+      {% include "orders/_checkout_pickup.html" %}
+    </div>
+  </section>
+
+  <section class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-lg">Your order</h2>
+      <div id="cart">{% include "orders/_cart.html" %}</div>
+    </div>
+  </section>
+
+  <section class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-lg">Rewards &amp; gift card</h2>
+      <p class="text-sm opacity-60">Rewards and gift cards are added in a later phase.</p>
+    </div>
+  </section>
+
+  <section class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4"
+         id="checkout-summary"
+         hx-get="{% url 'orders:checkout_summary' %}"
+         hx-trigger="checkout-changed from:body">
+      {% include "orders/_checkout_summary.html" %}
+    </div>
+  </section>
+</div>
+<script>
+  // "Show more times": reveal the rest of a day's pickup times. Delegated so it survives HTMX swaps.
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-show-more-slots]");
+    if (!button) return;
+    button.closest("[data-slot-day]").querySelectorAll("[data-hidden-slot]").forEach((slot) => {
+      slot.classList.remove("hidden");
+      slot.removeAttribute("data-hidden-slot");
+    });
+    button.remove();
+  });
+</script>
+{% endblock %}

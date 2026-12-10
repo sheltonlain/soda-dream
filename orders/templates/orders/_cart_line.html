@@ -17,12 +17,12 @@
     {% if line.quantity > 1 %}<div class="text-xs opacity-70">${{ line.price_each }} each</div>{% endif %}
     {% if not item.is_orderable %}
       <p class="text-sm text-error mt-1" data-testid="unavailable-hint">
-        {% if item.is_available %}Sold out today.{% else %}No longer on the menu.{% endif %}
+        {% if item.is_available %}Sold out.{% else %}No longer on the menu.{% endif %}
         Remove it to check out.
       </p>
     {% elif line.unavailable_add_ins %}
       <p class="text-sm text-error mt-1" data-testid="unavailable-hint">
-        An add-in is sold out today. Edit this line to check out.
+        An add-in is sold out. Edit this line to check out.
       </p>
     {% endif %}
   </div>

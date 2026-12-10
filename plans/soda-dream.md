@@ -154,16 +154,16 @@ A staff page at `/staff/sold-out/` listing menu items and add-ins, with a one-ta
 
 ### What to build
 
-The single-column checkout page at `/checkout/` with HTMX sections: editable cart → pickup time → (placeholder for rewards and gift card) → totals → (payment placeholder). StoreHours, StoreSettings (single row: tax rate, minimum lead time, upcoming window, default capacity), and SlotOverride (model and Django admin only for now) are added. Available slots are 15-minute slots for today, built from StoreHours and adjusted by overrides, starting at least the lead time from now (rounded up). Only placed/preparing/ready orders count toward capacity; full slots are hidden and nearly full ones show "1 left". After hours, checkout says ordering is closed and when it reopens. The chosen pickup time is saved on the cart order as it's picked. Totals show subtotal, tax (8.25% on subtotal minus discounts), and total, and update as choices change.
+The single-column checkout page at `/checkout/` with HTMX sections: pickup time → editable cart → (placeholder for rewards and gift card) → totals → (payment placeholder). StoreHours, StoreSettings (single row: tax rate, minimum lead time, upcoming window, default capacity), and SlotOverride (model and Django admin only for now) are added. Available slots are 15-minute slots for today and tomorrow (nothing further ahead), built from each day's StoreHours and adjusted by overrides; today's start at least the lead time from now (rounded up), and tomorrow's start at opening. The pickup section groups them under "Today" and "Tomorrow" headings. Only placed/preparing/ready orders count toward capacity; full slots are hidden and nearly full ones show "1 left". If neither day has a slot left, checkout says so and when ordering reopens. The chosen pickup time is saved on the cart order as it's picked. Totals show subtotal, tax (8.25% on subtotal minus discounts), and total, and update as choices change.
 
 ### Acceptance criteria
 
-- [ ] Slot function is tested for lead time and rounding, capacity counting (cart and cancelled excluded), full/"1 left", overrides that reduce, close (0), and extend hours.
-- [ ] Unverified customers can view but not proceed past checkout.
-- [ ] Choosing a pickup time saves it on the cart order; a slot that's no longer valid is cleared with a message.
-- [ ] After hours, the page shows the reopen time instead of slots.
-- [ ] Totals are calculated by a tested model method and refresh via HTMX.
-- [ ] `seed_demo` creates StoreHours and StoreSettings.
+- [x] Slot function is tested for lead time and rounding, capacity counting (cart and cancelled excluded), full/"1 left", overrides that reduce, close (0), and extend hours.
+- [x] Unverified customers can view but not proceed past checkout.
+- [x] Choosing a pickup time saves it on the cart order; a slot that's no longer valid is cleared with a message.
+- [x] After hours, the page offers tomorrow's slots from opening; with no slots today or tomorrow, it shows the reopen time instead.
+- [x] Totals are calculated by a tested model method and refresh via HTMX.
+- [x] `seed_demo` creates StoreHours and StoreSettings.
 
 ---
 
@@ -233,7 +233,7 @@ The staff board at `/staff/board/` with Placed, Preparing, and Ready columns, re
 
 ### What to build
 
-Urgency on each board card, from a tested model method: amber when due within 10 minutes or a walk-in has waited more than 5 minutes; red when late, a walk-in has waited more than 10 minutes, or an order has sat in Ready more than 10 minutes. Cards show "due in X min", "X min late", or "waiting X min". Placed orders with pickup beyond the upcoming window (from StoreSettings) sit in a collapsed Upcoming lane. Ready cards show how long they've been waiting.
+Urgency on each board card, from a tested model method: amber when due within 10 minutes or a walk-in has waited more than 5 minutes; red when late, a walk-in has waited more than 10 minutes, or an order has sat in Ready more than 10 minutes. Cards show "due in X min", "X min late", or "waiting X min". Placed orders with pickup beyond the upcoming window (from StoreSettings), including tomorrow's orders, sit in a collapsed Upcoming lane, and tomorrow's cards show their day. Ready cards show how long they've been waiting.
 
 ### Acceptance criteria
 

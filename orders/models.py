@@ -1,10 +1,14 @@
-from decimal import Decimal
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 
 MAX_LINE_QUANTITY = 20
+SLOT_MINUTES = 15
+CENT = Decimal("0.01")
 
 
 def validate_line_quantity(quantity):
@@ -37,6 +41,7 @@ class Order(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.CART)
     order_type = models.CharField(max_length=20, choices=Type.choices, default=Type.ONLINE)
     placed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders")
+    pickup_time = models.DateTimeField(null=True, blank=True, help_text="Chosen pickup slot. Null for in-store orders.")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -84,6 +89,42 @@ class Order(models.Model):
         line.replace_add_ins(add_ins)
         return line
 
+    def set_pickup_time(self, pickup_time, slots):
+        """Save the chosen pickup slot on this cart. `slots` is the current available_slots() list."""
+        self.ensure_cart()
+        if pickup_time is not None and pickup_time not in {slot.start for slot in slots}:
+            raise ValidationError("That pickup time is no longer available. Pick another.")
+        self.pickup_time = pickup_time
+        self.save(update_fields=["pickup_time", "updated_at"])
+
+    def has_unavailable_lines(self):
+        """True if any line's item, size, or add-in can't be ordered right now."""
+        lines = self.items.select_related("item_size__item__category", "item_size__size").prefetch_related(
+            "add_ins__add_in"
+        )
+        for line in lines:
+            try:
+                line.item_size.ensure_orderable()
+            except ValidationError:
+                return True
+            if line.unavailable_add_ins():
+                return True
+        return False
+
+    def checkout_blocker(self, user, slots):
+        """Why this cart can't be checked out yet, or None when it's ready. `slots` is available_slots()."""
+        if user.needs_phone_verification:
+            return "Verify your phone to check out."
+        if not self.items.exists():
+            return "Your cart is empty."
+        if self.has_unavailable_lines():
+            return "Remove or edit sold-out items to check out."
+        if not slots:
+            return "No pickup times are left today or tomorrow."
+        if self.pickup_time is None:
+            return "Choose a pickup time."
+        return None
+
     def item_count(self):
         return self.items.aggregate(n=models.Sum("quantity"))["n"] or 0
 
@@ -91,6 +132,19 @@ class Order(models.Model):
         """Sum of the line totals, before discounts and tax."""
         lines = self.items.select_related("item_size").prefetch_related("add_ins__add_in")
         return sum((line.line_total() for line in lines), Decimal("0.00"))
+
+    def calculate_discount(self):
+        """Rewards discounts on this order. Rewards arrive in Phase 14; until then nothing is discounted."""
+        return Decimal("0.00")
+
+    def calculate_totals(self, tax_rate=None):
+        """Subtotal, discount, tax (on subtotal minus discount, rounded to the cent), and total."""
+        if tax_rate is None:
+            tax_rate = StoreSettings.load().tax_rate
+        subtotal = self.calculate_subtotal()
+        discount = min(self.calculate_discount(), subtotal)
+        tax = ((subtotal - discount) * tax_rate).quantize(CENT, rounding=ROUND_HALF_UP)
+        return Totals(subtotal=subtotal, discount=discount, tax=tax, total=subtotal - discount + tax)
 
 
 class OrderItem(models.Model):
@@ -201,3 +255,121 @@ class OrderItemAddIn(models.Model):
 
     def total(self):
         return self.price_each() * self.quantity
+
+
+@dataclass(frozen=True)
+class Totals:
+    subtotal: Decimal
+    discount: Decimal
+    tax: Decimal
+    total: Decimal
+
+
+class StoreSettings(models.Model):
+    """Shop-wide settings. A single row (pk=1); use StoreSettings.load()."""
+
+    tax_rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=4,
+        default=Decimal("0.0825"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("0.2"))],
+        help_text="As a fraction: 0.0825 is 8.25%.",
+    )
+    min_lead_minutes = models.PositiveSmallIntegerField(
+        default=15, help_text="The earliest pickup is at least this many minutes from now."
+    )
+    upcoming_window_minutes = models.PositiveSmallIntegerField(
+        default=30, help_text="Placed orders due later than this sit in the board's Upcoming lane."
+    )
+    default_slot_capacity = models.PositiveSmallIntegerField(
+        default=4, help_text="Orders per 15-minute slot when store hours don't set one."
+    )
+
+    class Meta:
+        verbose_name = verbose_name_plural = "store settings"
+
+    def __str__(self):
+        return "Store settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        settings_row, _created = cls.objects.get_or_create(pk=1)
+        return settings_row
+
+
+def _on_slot_boundary(value):
+    return value.second == 0 and value.microsecond == 0 and value.minute % SLOT_MINUTES == 0
+
+
+class StoreHours(models.Model):
+    """Regular opening hours for one day of the week. A day with no row is closed."""
+
+    class Day(models.IntegerChoices):  # matches date.weekday()
+        MONDAY = 0, "Monday"
+        TUESDAY = 1, "Tuesday"
+        WEDNESDAY = 2, "Wednesday"
+        THURSDAY = 3, "Thursday"
+        FRIDAY = 4, "Friday"
+        SATURDAY = 5, "Saturday"
+        SUNDAY = 6, "Sunday"
+
+    day_of_week = models.PositiveSmallIntegerField(choices=Day.choices, unique=True)
+    open_time = models.TimeField()
+    close_time = models.TimeField()
+    max_orders_per_slot = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text="Blank uses the default slot capacity from store settings."
+    )
+
+    class Meta:
+        ordering = ["day_of_week"]
+        verbose_name_plural = "store hours"
+
+    def __str__(self):
+        return f"{self.get_day_of_week_display()} {self.open_time:%H:%M}–{self.close_time:%H:%M}"
+
+    def clean(self):
+        if self.open_time and self.close_time:
+            if self.close_time <= self.open_time:
+                raise ValidationError("Closing time must be after opening time.")
+            if not (_on_slot_boundary(self.open_time) and _on_slot_boundary(self.close_time)):
+                raise ValidationError(f"Times must be on a {SLOT_MINUTES}-minute boundary (for example 7:00 or 7:15).")
+
+
+class SlotOverride(models.Model):
+    """Changes pickup capacity for a time window on one date: extra capacity, less, or closed (0).
+
+    Slots inside the window use max_orders instead of the store hours, even outside regular hours.
+    """
+
+    date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    max_orders = models.PositiveSmallIntegerField(help_text="Orders per 15-minute slot. 0 closes the window.")
+    reason = models.CharField(max_length=120)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="slot_overrides"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["date", "start_time"]
+
+    def __str__(self):
+        return f"{self.date} {self.start_time:%H:%M}–{self.end_time:%H:%M}: {self.max_orders} ({self.reason})"
+
+    def clean(self):
+        if self.start_time and self.end_time:
+            if self.end_time <= self.start_time:
+                raise ValidationError("End time must be after start time.")
+            if not (_on_slot_boundary(self.start_time) and _on_slot_boundary(self.end_time)):
+                raise ValidationError(f"Times must be on a {SLOT_MINUTES}-minute boundary (for example 7:00 or 7:15).")
+        if self.date and self.start_time and self.end_time:
+            overlapping = SlotOverride.objects.filter(
+                date=self.date, start_time__lt=self.end_time, end_time__gt=self.start_time
+            ).exclude(pk=self.pk)
+            if overlapping.exists():
+                raise ValidationError("This overlaps another override on the same date.")

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from django.core.management import call_command
 
@@ -73,3 +75,14 @@ def test_seed_demo_adds_add_ins_with_a_one_base_rule_for_build_your_own():
 
     call_command("seed_demo", reset=True)
     assert (AddInCategory.objects.count(), AddIn.objects.count()) == counts
+
+
+@pytest.mark.django_db
+def test_seed_demo_creates_store_hours_and_settings():
+    from orders.models import StoreHours, StoreSettings
+
+    call_command("seed_demo")
+    call_command("seed_demo")
+
+    assert StoreHours.objects.count() == 7
+    assert StoreSettings.objects.get().tax_rate == Decimal("0.0825")

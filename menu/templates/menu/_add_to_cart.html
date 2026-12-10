@@ -44,7 +44,7 @@
 
     <div>
       {% if item.is_sold_out %}
-        <button type="button" class="btn btn-disabled" disabled>Sold out today</button>
+        <button type="button" class="btn btn-disabled" disabled>Sold out</button>
       {% else %}
         <button type="submit" class="btn btn-primary">Add to cart</button>
         {% if not user.is_authenticated %}<span class="text-sm opacity-70 ml-2">You'll be asked to log in.</span>{% endif %}

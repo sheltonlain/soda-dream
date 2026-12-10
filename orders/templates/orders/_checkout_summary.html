@@ -1,0 +1,27 @@
+{# Totals and the Pay button. Reloaded on the checkout-changed event. #}
+{% if totals %}
+  <dl class="text-sm space-y-1">
+    <div class="flex justify-between"><dt>Subtotal</dt><dd>${{ totals.subtotal }}</dd></div>
+    {% if totals.discount %}
+      <div class="flex justify-between text-success"><dt>Rewards discount</dt><dd>−${{ totals.discount }}</dd></div>
+    {% endif %}
+    <div class="flex justify-between"><dt>Tax ({{ tax_percent }}%)</dt><dd>${{ totals.tax }}</dd></div>
+    <div class="flex justify-between text-lg font-bold border-t border-base-200 pt-2">
+      <dt>Total</dt><dd data-testid="checkout-total">${{ totals.total }}</dd>
+    </div>
+  </dl>
+{% endif %}
+
+<div class="mt-4">
+  {% if blocker %}
+    <button class="btn btn-primary w-full" disabled data-testid="checkout-blocker">{{ blocker }}</button>
+    {% if user.needs_phone_verification %}
+      <a href="{% url 'accounts:verify_phone' %}" class="btn btn-sm btn-link w-full">Verify phone</a>
+    {% endif %}
+  {% else %}
+    <button class="btn btn-primary w-full" disabled data-testid="checkout-ready">
+      Pay ${{ totals.total }} · pick up {{ pickup_label }}
+    </button>
+    <p class="text-xs opacity-60 mt-1 text-center">Payment is added in the next phase.</p>
+  {% endif %}
+</div>

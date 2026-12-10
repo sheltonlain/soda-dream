@@ -1,0 +1,36 @@
+{# Pickup slot buttons. Returned alone after a slot is picked. #}
+<div id="checkout-pickup">
+  {% if pickup_notice %}<div role="alert" class="alert alert-warning text-sm mb-3">{{ pickup_notice }}</div>{% endif %}
+  {% if pickup_error %}<div role="alert" class="alert alert-error text-sm mb-3">{{ pickup_error }}</div>{% endif %}
+
+  {% if slot_days %}
+    {% if store_note %}<div role="status" class="alert alert-info text-sm mb-3" data-testid="store-note">{{ store_note }}</div>{% endif %}
+    <form method="post" action="{% url 'orders:checkout_pickup' %}"
+          hx-post="{% url 'orders:checkout_pickup' %}" hx-target="#checkout-pickup" hx-swap="outerHTML">
+      {% csrf_token %}
+      {% for day in slot_days %}
+        <h3 class="font-semibold text-sm {% if not forloop.first %}mt-4{% endif %} mb-2">{{ day.label }}</h3>
+        <div data-slot-day>
+          <div class="grid grid-cols-4 gap-2">
+            {% for row in day.rows %}{% include "orders/_pickup_slot.html" %}{% endfor %}
+          </div>
+          {% if day.hidden_count %}
+            {# Reveals the rest of the day's times; the script is in checkout.html. #}
+            <button type="button" class="btn btn-ghost btn-sm mt-2" data-show-more-slots>
+              Show more times <span class="opacity-60">({{ day.hidden_count }} more)</span>
+            </button>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </form>
+    <p class="text-xs opacity-60 mt-2">Today's times are at least 15 minutes from now. Full times are hidden.</p>
+  {% else %}
+    <div role="alert" class="alert alert-warning text-sm" data-testid="ordering-closed">
+      <span>
+        No pickup times are left today or tomorrow.
+        {% if reopen %}Online ordering reopens {{ reopen }}.{% endif %}
+        Your cart is saved.
+      </span>
+    </div>
+  {% endif %}
+</div>

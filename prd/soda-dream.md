@@ -10,7 +10,7 @@ Staff have no shared view of what to make next. Online and walk-in orders arrive
 
 A Django web app with three roles: customer, employee, and admin.
 
-- **Customers** browse a menu with category tabs, customize drinks (sizes, add-ins, or Build Your Own), choose a 15-minute pickup slot for today, apply rewards and gift cards, pay by card, and track the order live until pickup. They can see their own order history, points history, and gift cards, give a gift card away, and change their phone number.
+- **Customers** browse a menu with category tabs, customize drinks (sizes, add-ins, or Build Your Own), choose a 15-minute pickup slot for today or tomorrow, apply rewards and gift cards, pay by card, and track the order live until pickup. They can see their own order history, points history, and gift cards, give a gift card away, and change their phone number.
 - **Employees** work from a live order board that shows what is due, late, or waiting. They move orders forward with one tap, cancel orders with a required reason (refunds are automatic), and ring up walk-ins on a fast point-of-sale screen that links rewards by phone number, redeems rewards, and records cash, store-terminal, or gift card payments. They can mark items sold out.
 - **Admins** can do everything employees can, plus manage menu items (with photos, sizes, and prices), add-ins, store settings, and slot overrides, including a one-click "pause online orders" button.
 
@@ -35,7 +35,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 12. As a customer, I want to sort the menu by menu order, name, or price, so that I can compare options.
 13. As a customer, I want the menu paginated, so that the page stays fast and readable.
 14. As a customer, I want my search, filter, sort, and page kept in the URL, so that refresh and the back button work.
-15. As a customer, I want sold-out items to stay visible but faded and marked "Sold out", so that I know they're unavailable today rather than gone.
+15. As a customer, I want sold-out items to stay visible but faded and marked "Sold out", so that I know they're unavailable for now rather than gone.
 16. As a customer, I want to see a photo, description, and starting price on each menu card, so that I can decide what to order.
 
 ### Customer: customizing and cart
@@ -51,9 +51,9 @@ Everything customer-related is tied to a rewards account identified by a unique 
 
 ### Customer: checkout
 26. As a customer, I want one checkout page with my cart, pickup time, rewards and gift cards, totals, and payment, so that I can finish my order in one place.
-27. As a customer, I want to choose a pickup time from 15-minute slots, starting at least 15 minutes from now, so that the shop has time to make my order.
+27. As a customer, I want to choose a pickup time from 15-minute slots today or tomorrow, with today's starting at least 15 minutes from now, so that the shop has time to make my order and I can order tomorrow's pickup after hours.
 28. As a customer, I want full pickup times hidden and nearly full ones marked "1 left", so that I choose a time that will work.
-29. As a customer, I want to be told when online ordering is closed for the day and when it reopens, so that I'm not confused.
+29. As a customer, I want to be told when no pickup times are left today or tomorrow and when online ordering reopens, so that I'm not confused.
 30. As a customer, I want to redeem points for a reward item that fits my cart, so that I get my free drink or cookie.
 31. As a customer, I want the 3 cheapest add-in units free on a reward drink, so that my reward feels generous.
 32. As a customer, I want to use a gift card saved to my account, so that I can pay with it.
@@ -183,13 +183,13 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - **Points:** 1 point per dollar of the pre-tax amount after discounts, posted once per order at pickup. Redeemed points are deducted when the order is placed and refunded on cancel. Every change writes a PointsTransaction and updates the saved balance in the same transaction.
 - **Gift cards:** a balance and ledger, updated together. A card owned by another account can't be claimed. Releasing a card clears its owner and shows the code once. $0 cards can't be released and are hidden from customers. Unclaimed cards can still be used at the counter by code.
 - **Add-in validation:** only add-ins from the item's allowed categories, every category's min/max respected (a Build Your Own drink needs exactly one base), and sold-out add-ins rejected. Checked on the server.
-- **Sold out:** sold-out items are visible to customers but can't be added. The server re-checks when adding to the cart and again at checkout.
+- **Sold out:** sold-out items are visible to customers but can't be added. The server re-checks when adding to the cart and again at checkout. Sold out isn't tied to a day (the UI says "Sold out", not "sold out today"): an item stays sold out until staff mark it back in stock.
 - **Status flow:** cart → placed → preparing → ready → picked_up, plus cancelled from any active status. Moves only go forward. In-store orders start at preparing. Every change goes through one status-change method that records an OrderStatusChange.
-- **Pickup slots:** 15-minute slots built from today's StoreHours, adjusted by SlotOverrides. Today only. The earliest slot is at least the minimum lead time from now, rounded up. Only placed, preparing, and ready orders count toward capacity. Full slots are hidden. After hours, carts still work but checkout shows when ordering reopens.
+- **Pickup slots:** 15-minute slots for today and tomorrow, built from each day's StoreHours and adjusted by SlotOverrides. Nothing further ahead. Today's earliest slot is at least the minimum lead time from now, rounded up; tomorrow is bookable from opening. Only placed, preparing, and ready orders count toward capacity. Full slots are hidden. Checkout groups slots under "Today" and "Tomorrow" headings. If neither day has a slot left, checkout shows when ordering reopens; carts still work.
 - **Urgency (board display):** amber when due within 10 minutes or a walk-in has waited more than 5 minutes; red when late, a walk-in has waited more than 10 minutes, or an order has sat in Ready for more than 10 minutes. Placed orders with pickup beyond the upcoming window show in the Upcoming lane.
 
 ### Online checkout and payment flow
-- One single-column checkout page: editable cart → pickup time → rewards and gift card → totals → payment. Each section is an HTMX partial, and totals and the Pay button update as choices change.
+- One single-column checkout page: pickup time → editable cart → rewards and gift card → totals → payment. Each section is an HTMX partial, and totals and the Pay button update as choices change.
 - Every checkout choice is saved on the cart order as it's made: pickup time on the order, rewards on the order lines (reward item and points spent), and the chosen gift card on the order. Nothing is kept only in the session or the form. Completing payment needs only the order, so the same completion code works without the customer's browser session.
 - Clicking Pay re-validates the cart and creates or updates a Stripe PaymentIntent for the amount left after rewards and the gift card. If nothing is left to pay, Stripe is skipped.
 - The Stripe Payment Element runs in the page. Its return URL triggers server-side verification: the PaymentIntent succeeded, the amount matches, and it belongs to this cart. Only then does the place-online-order service run.
@@ -234,7 +234,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - Stripe webhooks (stretch goal). If a customer closes the tab after paying but before the redirect, the order isn't placed. This is a known, documented gap, and a `payment_intent.succeeded` webhook is the fix. Saving checkout choices on the order and locking the order row during completion are in scope now, so a webhook can be added later without changing the checkout logic. See `research/stripe-demo-payments.md`, section 9.
 - Selling gift cards online (the models are prepared: optional order on Payment, and a reserved purchase transaction type).
 - Merging two existing rewards accounts.
-- Booking pickups on future days.
+- Booking pickups beyond tomorrow.
 - Per-slot custom capacity beyond StoreHours defaults and SlotOverrides.
 - Per-size sold-out flags, size-based add-in prices, and per-category tax rates.
 - Linking menu items to the ingredients they use, so marking an ingredient sold out (for example the Root Beer base) also marks the items that need it (Root Beer Float). For now staff mark each one. Possible addition after Phase 23.
@@ -252,3 +252,4 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - The earlier session listed 11 open questions with proposed fixes that were never confirmed. Their content isn't recoverable, but the main risks they likely covered (rewards account takeover, cancel refunds, slot races, sold-out items during checkout, double placement on reload) are resolved by decisions in this PRD.
 - Be upfront in the project write-up that SMS delivery is simulated and that webhooks are deliberately left out as a stretch goal (unless built), so graders read them as decisions rather than gaps.
 - Admin screens split between custom pages and Django admin can move later without changing models or validation, because the rules live in model `clean()` methods and shared forms.
+- Changed during Phase 7 (2026-12-09): pickup booking was widened from today only to today or tomorrow, so customers can order after hours for the next morning. Sold-out labels drop "today".

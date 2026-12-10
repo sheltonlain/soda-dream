@@ -111,7 +111,7 @@ def test_cart_hints_when_an_add_in_sold_out(client, customer, shop, byo_line):
 
     text = " ".join(client.get(reverse("orders:cart")).content.decode().split())
 
-    assert "An add-in is sold out today. Edit this line to check out." in text
+    assert "An add-in is sold out. Edit this line to check out." in text
 
 
 def test_edit_form_is_prefilled_and_saves_new_add_ins(client, customer, shop, byo_line):

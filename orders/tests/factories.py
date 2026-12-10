@@ -29,3 +29,13 @@ class OrderItemAddInFactory(factory.django.DjangoModelFactory):
     order_item = factory.SubFactory(OrderItemFactory)
     add_in = factory.SubFactory(AddInFactory)
     quantity = 1
+
+
+class OrderFactory(factory.django.DjangoModelFactory):
+    """A placed online order (no lines unless added)."""
+
+    class Meta:
+        model = Order
+
+    placed_by = factory.SubFactory(UserFactory)
+    status = Order.Status.PLACED

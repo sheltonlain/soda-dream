@@ -42,7 +42,7 @@ class SoldOutMixin:
         return reverse(self.sold_out_url_name, args=[self.pk])
 
     def set_sold_out(self, sold_out, user):
-        """Mark sold out for today (or back in stock). Staff only; separate from archiving."""
+        """Mark sold out (or back in stock). Staff only; separate from archiving."""
         if not (user.is_authenticated and user.is_employee_or_admin):
             raise PermissionDenied
         self.is_sold_out = bool(sold_out)
@@ -170,7 +170,7 @@ class MenuItem(SoldOutMixin, models.Model):
             elif add_in.category_id not in allowed_ids:
                 errors.append(f"{add_in.name} can't be added to {self.name}.")
             elif not add_in.is_orderable:
-                errors.append(f"Sorry, {add_in.name} is sold out today.")
+                errors.append(f"Sorry, {add_in.name} is sold out.")
             else:
                 units[add_in.category_id] += quantity
         for category in allowed:
@@ -212,4 +212,4 @@ class MenuItemSize(models.Model):
         if not self.item.is_available or not self.size.is_active:
             raise ValidationError(f"{self.item.name} ({self.size.name}) is no longer on the menu.")
         if self.item.is_sold_out:
-            raise ValidationError(f"Sorry, {self.item.name} is sold out today.")
+            raise ValidationError(f"Sorry, {self.item.name} is sold out.")

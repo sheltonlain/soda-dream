@@ -28,6 +28,55 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Implemented phase 7: checkout page, pickup slots, and totals
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 7
+2. yes, go ahead
+3. yes
+4. yes, go ahead
+5. yes, go ahead
+6. what are the pros and cons of testing discounts now vs in phase 14
+7. keep it, go ahead
+8. yes, go ahead
+9. my cart says Online ordering is closed for today. It reopens tomorrow at 7:00 AM. Your cart is saved.
+10. Instead, can we make it to wher you can place orders for the current day or the following day? How hard would that be? We don't need to go any further in the future than that.
+11. yes, go ahead with headings. Instead of saying sold out today, let's just say sold out. Everything else looks good
+12. If the store is currently closed, let's show a note saying that the store is currently closed but you can place an order for tomorrow. Instead of showing all of the times at once, can we show 2 rows and then have a see more option or something like that
+13. let's actually group by rows of 3 and the show more will add 3 more rows each time
+14. No, 3 rows of 4 at a time is what I meant
+15. Actually, let's do 4 rows of 4, and then show more will show the rest. After you make that change, please restate the manual verification instructions for the whole phase
+16. Put pickup times above the order summary. If the store has an override extending orders for the day, the blue banner with the store closed should not appear. Everything else passes
+17. yes, both look good, go ahead
+18. are the claude updates necessary? Yes to the rest
+
+### Summary
+- **Outcome:**
+  - **Models (`orders`):**
+    - `StoreSettings`: a single row loaded with `load()`. Tax 8.25%, lead time 15 min, upcoming window 30 min, 4 orders per slot by default.
+    - `StoreHours`: per weekday, with an optional capacity per slot.
+    - `SlotOverride`: `clean()` requires 15-minute boundaries and rejects overlaps.
+    - `Order.pickup_time`, plus `set_pickup_time()`, `calculate_totals()` (with a `calculate_discount()` hook for Phase 14), and `checkout_blocker()`.
+  - **Slots:** `orders/slots.py` has `available_slots()` for today and tomorrow, plus `next_opening()` and `is_open_now()`. "Now" comes from `local_now()`, which tests freeze.
+  - **Checkout page (`/checkout/`):**
+    - Sections in order: pickup time, editable cart, rewards placeholder, then totals and the button.
+    - Slots are grouped under Today and Tomorrow headings, 4 rows of 4 with "Show more times" for the rest.
+    - A note appears when only tomorrow can be booked, and the reopen time shows when neither day has a slot.
+    - The summary reloads on a `checkout-changed` HTMX event.
+  - **Elsewhere:** Django admin for the three new models. `seed_demo` adds store hours and settings. The cart page's Checkout button works.
+  - **TDD:** three behaviors were approved: slot lead time, rounding and capacity; overrides that reduce, close and extend; and totals with tax on subtotal minus discount.
+  - **Result:** 169 tests pass and Ruff is clean. All six Phase 7 criteria were ticked.
+- **Deviations:**
+  - **Discount test:** the user asked about the pros and cons of testing the discount now (with a monkeypatch) vs in Phase 14. They kept Claude's recommendation to test it now.
+  - **Booking window:** after seeing the closed message at night, the user widened booking from today only to today or tomorrow. Claude updated the PRD (stories 15, 27 and 29, the pickup-slots and sold-out rules, Out of Scope, and a dated note) and the plan (Phase 7 text and criterion, Phase 11's Upcoming lane).
+  - **Wording:** "Sold out today" became "Sold out" everywhere.
+  - **UI changes:** the user added the store-closed note, then went through several slot layouts: 2 rows, rows of 3, 3 rows of 4, and finally 4 rows of 4 with one "Show more". They also moved pickup above the cart and hid the note when an override keeps today open.
+  - **CLAUDE.md:** the user asked whether the suggested CLAUDE.md lines were needed. Claude said they weren't strictly needed, so CLAUDE.md was left unchanged.
+- **Sideways:**
+  - **Test fixes:** two RED attempts failed on errors rather than assertions (an `IndexError` and a `NotImplementedError`). One was fixed by folding the check into the first test, the other by having the stub return zero totals.
+  - **Wrong expectation:** one `next_opening` test wrongly expected `None`, because the same weekday next week is open. The assertion was corrected.
+  - **Misread layout:** Claude read "rows of 3" as three per row, and the user corrected it.
+
 ## 2026-12-09 — Implemented phase 6: staff sold-out toggles
 
 ### Prompts

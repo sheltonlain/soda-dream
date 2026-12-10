@@ -1,0 +1,8 @@
+{# One pickup time button. Expects `row` ({slot, selected, hidden}); hidden ones wait for "Show more". #}
+<button type="submit" name="pickup" value="{{ row.slot.start|date:'c' }}"
+        class="btn btn-sm h-auto py-1 flex-col gap-0 {% if row.selected %}btn-primary{% else %}btn-outline{% endif %}{% if row.hidden %} hidden{% endif %}"
+        {% if row.hidden %}data-hidden-slot{% endif %}
+        {% if row.selected %}aria-pressed="true"{% endif %}>
+  <span>{{ row.slot.start|date:"g:i A" }}</span>
+  {% if row.slot.remaining == 1 %}<span class="text-[10px] {% if not row.selected %}text-warning{% endif %}">1 left</span>{% endif %}
+</button>
