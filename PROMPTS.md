@@ -28,6 +28,43 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 12: customer order tracking and history
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md implement phase 12
+2. approved, go ahead
+3. approved, make it pass
+4. yes, go to cycle 2
+5. approved, make it pass
+6. yes, go to cycle 3
+7. approved, make it pass
+8. yes, build the rest of the phase
+9. what is the demo gift card code
+10. manual checks pass, verify the acceptance criteria
+11. are the claude updates necessary? But yes to the rest
+
+### Summary
+- **Outcome:** Added `Order.objects.visible_to(user)` (staff see all; customers only orders linked to their
+  rewards account, including in-store ones), a `customer_orders` query with a status whitelist, and
+  `Order.is_in_progress`. Built the customer Orders page (live trackers that poll every 15 s and stop once
+  picked up or cancelled, plus a paginated history with a status filter kept in the URL), a receipt page
+  with cancel reason and refund rows, a shared `_receipt.html` reused by the checkout confirmation, and the
+  navbar Orders link. `seed_demo` now gives the demo customer an order on today's board and 12 past orders
+  (two in-store). TDD covered three behaviors (visible_to, customer_orders filter, tracker stops polling);
+  all approved as proposed. 282 tests pass.
+- **Deviations:** Approved every proposal as given. Asked mid-check for the demo gift card code. Asked
+  whether the proposed CLAUDE.md line was necessary; Claude said no (visible_to is already covered, and the
+  seed detail is in a code comment), so CLAUDE.md was left unchanged.
+- **Sideways:** The cancelled tracker's first wording ("This order was cancelled.") failed the approved
+  cycle 3 test, which checks for the "Cancelled" label; the template was reworded, not the test. A new
+  pagination test expected page 2 in the wrong order and was fixed. An empty-state placeholder in the order
+  list was a hack and was replaced with a status label from the view. Seeding failed on the one-cart-per-user
+  constraint because the demo customer keeps a saved cart; seeded orders are now created in their first
+  status with that change recorded directly. Seeded history first got order numbers in reverse date order;
+  it's now built oldest first. Claude first reported 210 tests; the real count was 282. The PROMPTS.md edit
+  failed on a whitespace mismatch while the phase commit ran in the same step, so this entry went in a
+  follow-up commit.
+
 ## 2026-12-10 — Implemented phase 11: board urgency, Upcoming lane, Ready timers
 
 ### Prompts
