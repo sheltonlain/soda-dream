@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Order #{{ order.pk }} · Soda Dream{% endblock %}
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-4">
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body items-center text-center">
+      <p class="text-sm uppercase tracking-wide opacity-60">Thanks{% if order.customer_name %}, {{ order.customer_name }}{% endif %}!</p>
+      <h1 class="text-3xl font-bold" data-testid="order-number">Order #{{ order.pk }}</h1>
+      <span class="badge badge-primary">{{ order.get_status_display }}</span>
+      {% if pickup_label %}<p class="text-lg mt-2">Pick up <strong>{{ pickup_label }}</strong></p>{% endif %}
+    </div>
+  </div>
+
+  <section class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-lg">Your order</h2>
+      <ul class="divide-y divide-base-200">
+        {% for line in lines %}
+          <li class="flex justify-between gap-3 py-2">
+            <div>
+              <span class="font-semibold">{% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}</span>
+              <span class="text-sm opacity-70">· {{ line.item_size.size.name }} ${{ line.base_price }}</span>
+              {% if line.add_ins.all %}
+                <ul class="text-xs opacity-70">
+                  {% for a in line.add_ins.all %}
+                    <li>{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} +${{ a.total }}{% endif %}</li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </div>
+            <span class="font-semibold">${{ line.line_total }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <section class="card bg-base-100 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-lg">Payment</h2>
+      <dl class="text-sm space-y-1">
+        <div class="flex justify-between"><dt>Subtotal</dt><dd>${{ order.subtotal }}</dd></div>
+        {% if order.discount_total %}
+          <div class="flex justify-between text-success"><dt>Rewards discount</dt><dd>−${{ order.discount_total }}</dd></div>
+        {% endif %}
+        <div class="flex justify-between"><dt>Tax</dt><dd>${{ order.tax }}</dd></div>
+        <div class="flex justify-between font-bold border-t border-base-200 pt-2"><dt>Total</dt><dd>${{ order.total }}</dd></div>
+        {% for payment in payments %}
+          <div class="flex justify-between opacity-80" data-testid="payment-row">
+            <dt>{{ payment.description }}</dt><dd>${{ payment.amount }}</dd>
+          </div>
+        {% endfor %}
+      </dl>
+    </div>
+  </section>
+
+  <div class="flex justify-center">
+    <a href="{% url 'menu:index' %}" class="btn">Back to the menu</a>
+  </div>
+</div>
+{% endblock %}

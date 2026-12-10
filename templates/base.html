@@ -9,7 +9,7 @@
   {% tailwind_css %}
   {% htmx_script %}
 </head>
-<body class="min-h-screen bg-base-200" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body class="min-h-screen bg-base-200" {% block body_attrs %}{% endblock %} hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <nav class="navbar bg-base-100 shadow-sm px-4">
     <div class="flex-1">
       <a href="{% url 'menu:index' %}" class="text-xl font-bold">Soda Dream</a>
@@ -58,6 +58,12 @@
     {% block content %}{% endblock %}
   </main>
   <script>
+    // Pages marked data-reload-on-back (cart, checkout) reload when restored from the back-forward cache,
+    // so Back after placing an order never shows a cart that was already placed.
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted && document.body.hasAttribute("data-reload-on-back")) location.reload();
+    });
+
     // − / + steppers: a button with data-step="up" or "down" nudges the number input in its [data-stepper].
     // Delegated on document so it also works on HTMX-swapped forms.
     document.addEventListener("click", (event) => {

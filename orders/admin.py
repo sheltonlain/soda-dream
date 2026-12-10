@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Order, OrderItem, OrderItemAddIn, SlotOverride, StoreHours, StoreSettings
+from .models import Order, OrderItem, OrderItemAddIn, OrderStatusChange, SlotOverride, StoreHours, StoreSettings
 
 
 class OrderItemInline(admin.TabularInline):
@@ -9,15 +9,28 @@ class OrderItemInline(admin.TabularInline):
     raw_id_fields = ("item_size",)
 
 
+class OrderStatusChangeInline(admin.TabularInline):
+    model = OrderStatusChange
+    extra = 0
+    can_delete = False
+    fields = ("changed_at", "from_status", "to_status", "changed_by", "reason")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
     """Uses the default manager (all_objects), so carts are visible here for debugging."""
 
-    list_display = ("pk", "placed_by", "status", "order_type", "pickup_time", "created_at")
+    list_display = ("pk", "customer_name", "placed_by", "status", "order_type", "pickup_time", "total", "created_at")
     list_filter = ("status", "order_type")
-    search_fields = ("placed_by__username", "placed_by__email")
-    raw_id_fields = ("placed_by",)
-    inlines = [OrderItemInline]
+    search_fields = ("customer_name", "placed_by__username", "placed_by__email")
+    raw_id_fields = ("placed_by", "rewards_account", "gift_card")
+    # Status changes go through Order.change_status; totals are snapshots taken at placement.
+    readonly_fields = ("status", "subtotal", "discount_total", "tax", "total")
+    inlines = [OrderItemInline, OrderStatusChangeInline]
 
 
 @admin.register(OrderItemAddIn)

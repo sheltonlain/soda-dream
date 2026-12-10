@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block body_attrs %}data-reload-on-back{% endblock %}
 {% block title %}Checkout · Soda Dream{% endblock %}
 {% block content %}
 <div class="max-w-2xl mx-auto space-y-4">
@@ -21,7 +22,7 @@
   <section class="card bg-base-100 shadow-sm">
     <div class="card-body p-4">
       <h2 class="card-title text-lg">Rewards &amp; gift card</h2>
-      <p class="text-sm opacity-60">Rewards and gift cards are added in a later phase.</p>
+      {% include "orders/_checkout_gift_card.html" %}
     </div>
   </section>
 

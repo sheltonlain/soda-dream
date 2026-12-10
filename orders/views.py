@@ -1,19 +1,23 @@
 from datetime import datetime, timedelta
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.dateformat import format as date_format
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 from django_htmx.http import reswap, retarget, trigger_client_event
 
 from accounts.permissions import CUSTOMER_ROLES, STAFF_ROLES, role_required
+from payments import gateway
+from payments.models import GiftCard
 
 from .forms import CartLineForm
 from .models import Order, OrderItem, StoreSettings
+from .services import PlacementError, place_online_order
 from .slots import available_slots, is_open_now, local_now, next_opening
 
 VISIBLE_SLOTS = 16  # four rows of four per day; "Show more times" reveals the rest
@@ -76,6 +80,7 @@ def _error_text(e):
     return " ".join(e.messages)
 
 
+@never_cache  # Back after placing an order must reload, not show the old cart from the browser's cache
 @role_required(*CUSTOMER_ROLES)
 def cart(request):
     partial = request.htmx and not request.htmx.history_restore_request
@@ -206,11 +211,19 @@ def _pickup_context(cart, slots, now, error=None):
     }
 
 
+def _rewards_account(user):
+    return getattr(user, "rewards_account", None)
+
+
 def _summary_context(user, cart, slots, now):
     settings_row = StoreSettings.load()
     totals = cart.calculate_totals(settings_row.tax_rate) if cart else None
+    gift_amount = cart.gift_card_amount(totals.total, _rewards_account(user)) if cart else None
     return {
         "totals": totals,
+        "gift_card_amount": gift_amount,
+        "amount_due": totals.total - gift_amount if cart else None,
+        "card_payments_available": gateway.is_configured(),
         "tax_percent": (settings_row.tax_rate * 100).normalize(),
         "blocker": cart.checkout_blocker(user, slots) if cart else "Your cart is empty.",
         "cart": cart,
@@ -218,6 +231,7 @@ def _summary_context(user, cart, slots, now):
     }
 
 
+@never_cache  # Back after placing an order must reload, not show the old cart from the browser's cache
 @role_required(*CUSTOMER_ROLES)
 @require_GET
 def checkout(request):
@@ -227,6 +241,7 @@ def checkout(request):
     context = _cart_context(request.user, on_checkout=True)
     cart = context["cart"]
     context.update(_pickup_context(cart, slots, now))
+    context.update(_gift_card_context(request.user, cart))
     context.update(_summary_context(request.user, cart, slots, now))
     return render(request, "orders/checkout.html", context)
 
@@ -264,3 +279,112 @@ def checkout_pickup(request):
         return redirect("orders:checkout")
     response = render(request, "orders/_checkout_pickup.html", _pickup_context(cart, slots, now, error))
     return trigger_client_event(response, CHECKOUT_CHANGED)
+
+
+def _gift_card_context(user, cart, error=None):
+    """Saved gift cards for the gift card section. Clears a chosen card that can no longer be used."""
+    account = _rewards_account(user)
+    notice = None
+    if cart and cart.gift_card and not cart.gift_card.is_usable_by(account):
+        notice = f"Gift card ••••{cart.gift_card.last4} can't be used anymore, so it was removed."
+        cart.set_gift_card(None, account)
+    cards = GiftCard.objects.visible_to(user).usable() if account else GiftCard.objects.none()
+    return {
+        "gift_cards": cards,
+        "chosen_gift_card_id": cart.gift_card_id if cart else None,
+        "gift_card_notice": notice,
+        "gift_card_error": error,
+        "can_use_gift_cards": account is not None and not user.needs_phone_verification,
+    }
+
+
+def _render_gift_cards(request, cart, error=None):
+    if not request.htmx:
+        if error:
+            messages.error(request, error)
+        return redirect("orders:checkout")
+    response = render(request, "orders/_checkout_gift_card.html", _gift_card_context(request.user, cart, error))
+    return trigger_client_event(response, CHECKOUT_CHANGED)
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_POST
+def checkout_gift_card(request):
+    """Choose one of the customer's saved gift cards for this order, or none."""
+    cart = Order.existing_cart(request.user)
+    if cart is None:
+        return _render_gift_cards(request, cart, "Your cart is empty.")
+    account = _rewards_account(request.user)
+    chosen = request.POST.get("gift_card", "")
+    card = None
+    if chosen:
+        card = GiftCard.objects.visible_to(request.user).filter(pk=chosen).first() if chosen.isdigit() else None
+        if card is None:
+            return _render_gift_cards(request, cart, "Pick one of your gift cards.")
+    try:
+        cart.set_gift_card(card, account)
+    except ValidationError as e:
+        return _render_gift_cards(request, cart, _error_text(e))
+    return _render_gift_cards(request, cart)
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_POST
+def checkout_gift_card_add(request):
+    """Add a gift card by code: save it to the customer's account and use it for this order."""
+    cart = Order.existing_cart(request.user)
+    account = _rewards_account(request.user)
+    if cart is None:
+        return _render_gift_cards(request, cart, "Your cart is empty.")
+    if account is None or request.user.needs_phone_verification:
+        return _render_gift_cards(request, cart, "Verify your phone to add a gift card.")
+    try:
+        card = GiftCard.find(request.POST.get("code", ""))
+        card.claim(account)
+        cart.set_gift_card(card, account)
+    except PermissionDenied:
+        return _render_gift_cards(request, cart, "That gift card belongs to another account. Please ask staff.")
+    except ValidationError as e:
+        return _render_gift_cards(request, cart, _error_text(e))
+    return _render_gift_cards(request, cart)
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_POST
+def checkout_place(request):
+    """Place an order the gift card covers in full. A repeat post (double-click) shows the same order."""
+    order = get_object_or_404(Order.all_objects, pk=request.POST.get("order") or 0, placed_by=request.user)
+    if order.status == Order.Status.CART:
+        blocker = order.checkout_blocker(request.user, available_slots(local_now()))
+        if blocker:
+            messages.error(request, blocker)
+            return redirect("orders:checkout")
+        try:
+            order = place_online_order(order.pk)
+        except PlacementError as e:
+            messages.error(request, str(e))
+            return redirect("orders:checkout")
+    return redirect(f"{reverse('orders:checkout_complete')}?order={order.pk}")
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_GET
+def checkout_complete(request):
+    """Order confirmation. Only shows the order, so refreshing never places it again."""
+    order_id = request.GET.get("order", "")
+    order = get_object_or_404(
+        Order.objects.select_related("rewards_account"),
+        pk=order_id if order_id.isdigit() else 0,
+        placed_by=request.user,
+    )
+    lines = order.items.select_related("item_size__item", "item_size__size").prefetch_related("add_ins__add_in")
+    return render(
+        request,
+        "orders/checkout_complete.html",
+        {
+            "order": order,
+            "lines": lines,
+            "payments": order.payments.select_related("gift_card"),
+            "pickup_label": pickup_label(order.pickup_time, local_now()) if order.pickup_time else None,
+        },
+    )

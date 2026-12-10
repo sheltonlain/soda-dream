@@ -177,14 +177,14 @@ The first end-to-end order. GiftCard (code, balance, active flag, optional owner
 
 ### Acceptance criteria
 
-- [ ] Claiming an unowned card saves it to the customer's account; a card owned by another account can't be claimed.
-- [ ] Gift card balance and ledger always change together; a card hits inactive at $0.
-- [ ] Placing an order snapshots prices, names, and totals; receipts don't change if menu prices change later.
-- [ ] If an item sold out or the slot filled in the meantime, nothing is charged and the customer sees a clear message.
-- [ ] Calling completion twice (reload, double-click) places one order; the second call shows the existing order.
-- [ ] Checkout works with no Stripe keys configured when the gift card covers the total; the card section shows a "card payments unavailable" message.
-- [ ] Customer navbar has a working Cart link; the cart is empty after placement.
-- [ ] `seed_demo` creates an unclaimed gift card with enough balance for a demo order.
+- [x] Claiming an unowned card saves it to the customer's account; a card owned by another account can't be claimed.
+- [x] Gift card balance and ledger always change together; a card hits inactive at $0.
+- [x] Placing an order snapshots prices, names, and totals; receipts don't change if menu prices change later.
+- [x] If an item sold out or the slot filled in the meantime, nothing is charged and the customer sees a clear message.
+- [x] Calling completion twice (reload, double-click) places one order; the second call shows the existing order.
+- [x] Checkout works with no Stripe keys configured when the gift card covers the total; the card section shows a "card payments unavailable" message.
+- [x] Customer navbar has a working Cart link; the cart is empty after placement.
+- [x] `seed_demo` creates an unclaimed gift card with enough balance for a demo order.
 
 ---
 

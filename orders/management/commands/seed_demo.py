@@ -19,6 +19,7 @@ from menu.tests.factories import (
     SizeFactory,
 )
 from orders.models import Order, SlotOverride, StoreHours, StoreSettings
+from payments.models import GiftCard, GiftCardTransaction, Payment, normalize_gift_card_code
 
 DRINK_SIZES = ["Small", "Medium", "Large"]
 
@@ -37,6 +38,10 @@ DEMO_CUSTOMER_POINTS = 25
 # phone number to see the points carry over.
 WALK_IN_PHONE = "8065550199"
 WALK_IN_POINTS = 60
+
+# An unclaimed gift card: add this code at checkout to claim it and pay for the demo cart.
+DEMO_GIFT_CARD_CODE = "DEMO-2026-GIFT-0050"
+DEMO_GIFT_CARD_BALANCE = Decimal("50.00")
 
 # The demo customer starts with this in their cart: (item, size, quantity, {add-in: quantity}).
 DEMO_CART = [
@@ -170,7 +175,7 @@ MENU = [
 
 
 class Command(BaseCommand):
-    help = "Seed a demo shop: menu with add-ins, store hours, demo logins, and rewards accounts (one walk-in-only)."
+    help = "Seed a demo shop: menu with add-ins, store hours, demo logins, rewards accounts, and a gift card."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete the demo data before seeding.")
@@ -178,8 +183,11 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, reset=False, **options):
         if reset:
-            Order.all_objects.all().delete()  # cascades to order lines
-            self.stdout.write("Cleared orders and carts.")
+            GiftCardTransaction.objects.all().delete()
+            Payment.objects.all().delete()
+            Order.all_objects.all().delete()  # cascades to order lines and status changes
+            GiftCard.objects.all().delete()
+            self.stdout.write("Cleared orders, carts, payments, and gift cards.")
             SlotOverride.objects.all().delete()
             StoreHours.objects.all().delete()
             StoreSettings.objects.all().delete()
@@ -203,6 +211,16 @@ class Command(BaseCommand):
         self.seed_users()
         self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
         self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
+        self.seed_gift_card()
+
+    def seed_gift_card(self):
+        """An unclaimed gift card with enough balance for the demo cart, once."""
+        card = GiftCard.objects.filter(code=normalize_gift_card_code(DEMO_GIFT_CARD_CODE)).first()
+        if card is None:
+            card = GiftCard.issue(DEMO_GIFT_CARD_BALANCE, code=DEMO_GIFT_CARD_CODE)
+        self.stdout.write(
+            self.style.SUCCESS(f"Unclaimed gift card {card.display_code} has ${card.balance} (add it at checkout).")
+        )
 
     def seed_store(self):
         """Store settings (defaults: 8.25% tax, 15-minute lead time) and opening hours, once."""

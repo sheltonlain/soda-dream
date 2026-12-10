@@ -28,6 +28,54 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Implemented phase 8: gift-card-only order placement
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 8
+2. yes
+3. yes
+4. yes
+5. yes
+6. yes
+7. yes
+8. On 7, when I place the order and hit back, it does repopulate my cart, making it appear as though the order has not been placed. If I select a pickup time on this screen, it says my cart is empty, but that is not what is shown on the summary or badge. All other steps work
+9. yes, step 7 works now
+10. are these necessary? (about the CLAUDE.md candidates) / Yes, add a log
+
+### Summary
+- **Outcome:**
+  - **Models (`payments`):** `GiftCard` (code stored uppercase without dashes, balance, active flag, optional owner `RewardsAccount`), `GiftCardTransaction` (ledger), and `Payment`.
+    - `GiftCard.issue()`, `claim()` and `redeem()` lock the row and write the ledger row along with the balance. A card goes inactive at $0.
+    - A card owned by another account raises `PermissionDenied` on claim.
+    - `GiftCard.objects.visible_to(user)` and `.usable()`.
+    - Django admin is view-only, so the ledger can't be bypassed.
+    - `payments/gateway.py` holds only `is_configured()` for now.
+  - **Models (`orders`):** `OrderStatusChange`. `Order` gains `rewards_account`, `customer_name`, the chosen `gift_card`, and saved `subtotal`, `discount_total`, `tax` and `total`.
+    - `Order.change_status()` moves orders forward only and writes the history row. Customers can only place their own cart.
+    - Also `set_gift_card()`, `gift_card_amount()` and `snapshot_prices()`.
+  - **Service:** `orders.services.place_online_order(order_id)`.
+    - It locks the order and returns it unchanged if it's no longer a cart.
+    - It re-checks the verified phone, empty cart, sold-out items and add-ins, the slot, and gift card coverage, all before any write.
+    - Then it saves prices and totals, writes the gift card Payment and redemption, and records the placed status, all in one transaction.
+  - **Checkout:**
+    - A gift card section to pick a saved card or add one by code.
+    - The summary shows "Gift card −$X" and "Due on card", and the pickup time.
+    - "Place order" appears when the card covers the total. Otherwise the page says "Card payments are unavailable" (no Stripe keys) or shows a disabled Pay placeholder.
+    - `/checkout/place/` (POST) leads to `/checkout/complete/?order=N`, a display-only confirmation.
+  - **Seed:** an unclaimed `DEMO-2026-GIFT-0050` card with $50. `--reset` clears payments and gift cards.
+  - **TDD:** three behaviors were approved: claiming a card, placing an order twice places it once, and a failed re-check charges nothing.
+  - **Result:** 211 tests pass and Ruff is clean. All eight Phase 8 criteria were ticked.
+- **Deviations:**
+  - **CLAUDE.md:** the user asked whether the four suggested lines were necessary. Claude said none were strictly needed (already covered by the ledger rule, the plan, or code comments), so CLAUDE.md was left unchanged.
+  - **SQLite transactions:** Claude added `"transaction_mode": "IMMEDIATE"` to the database settings without being asked. SQLite ignores `select_for_update()`, so without it the order lock would do nothing.
+- **Sideways:**
+  - **TDD order:** in cycle 1, Claude wrote `GiftCard.claim()` with the model, before its test, so the test passed on its first run. Claude said so and proved the test could fail by removing the ownership check (it failed with "DID NOT RAISE"), then restored it.
+  - **Test fixes:** the first cycle 2 RED was a `DoesNotExist` error, not an assertion, because `Order.objects` hides carts. It was switched to `all_objects`.
+  - **Double submit:** the first Place order button called `requestSubmit()` inside its own click handler, which would have sent the form twice. Claude caught it before testing and moved the disabling to the form's `onsubmit`.
+  - **Regression:** hiding the Pay button without Stripe keys also hid the pickup label, which broke a Phase 7 test. The label now shows on its own line.
+  - **Test assertions:** two new view tests asserted the wrong `HX-Trigger` format and the wrong "sold out" spelling, and were loosened.
+  - **Back button (found in manual testing):** after placing an order, Back showed the old checkout page from the browser's cache, so the order looked unplaced. Fixed with `@never_cache` on the cart and checkout pages, plus a `pageshow` reload for pages marked `data-reload-on-back`. The user re-tested and confirmed.
+
 ## 2026-12-09 — Implemented phase 7: checkout page, pickup slots, and totals
 
 ### Prompts

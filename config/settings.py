@@ -77,6 +77,9 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        # SQLite ignores select_for_update(). IMMEDIATE takes the write lock when a transaction starts, so a
+        # second checkout completion waits for the first and then sees the order is already placed.
+        "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 20},
     }
 }
 

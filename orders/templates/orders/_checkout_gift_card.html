@@ -1,0 +1,43 @@
+{# Gift card section: pick a saved card or add one by code. Returned alone after each change. #}
+<div id="checkout-gift-card">
+  {% if gift_card_notice %}<div role="alert" class="alert alert-warning text-sm mb-3">{{ gift_card_notice }}</div>{% endif %}
+  {% if gift_card_error %}<div role="alert" class="alert alert-error text-sm mb-3" data-testid="gift-card-error">{{ gift_card_error }}</div>{% endif %}
+
+  {% if not can_use_gift_cards %}
+    <p class="text-sm opacity-70">Verify your phone to use gift cards.</p>
+  {% else %}
+    {% if gift_cards %}
+      <form method="post" action="{% url 'orders:checkout_gift_card' %}"
+            hx-post="{% url 'orders:checkout_gift_card' %}" hx-target="#checkout-gift-card" hx-swap="outerHTML"
+            hx-trigger="change">
+        {% csrf_token %}
+        <div class="space-y-2">
+          {% for card in gift_cards %}
+            <label class="flex items-center gap-3 rounded-box border border-base-300 p-3 cursor-pointer has-[:checked]:border-primary">
+              <input type="radio" name="gift_card" value="{{ card.pk }}" class="radio radio-primary radio-sm"
+                     {% if card.pk == chosen_gift_card_id %}checked{% endif %}>
+              <span class="flex-1">Gift card ••••{{ card.last4 }}</span>
+              <span class="text-sm opacity-70">${{ card.balance }} left</span>
+            </label>
+          {% endfor %}
+          <label class="flex items-center gap-3 rounded-box border border-base-300 p-3 cursor-pointer has-[:checked]:border-primary">
+            <input type="radio" name="gift_card" value="" class="radio radio-sm" {% if not chosen_gift_card_id %}checked{% endif %}>
+            <span>Don't use a gift card</span>
+          </label>
+        </div>
+        <noscript><button type="submit" class="btn btn-sm mt-2">Use selected card</button></noscript>
+      </form>
+    {% endif %}
+
+    <form method="post" action="{% url 'orders:checkout_gift_card_add' %}"
+          hx-post="{% url 'orders:checkout_gift_card_add' %}" hx-target="#checkout-gift-card" hx-swap="outerHTML"
+          class="flex gap-2 {% if gift_cards %}mt-3{% endif %}">
+      {% csrf_token %}
+      <label class="sr-only" for="gift-card-code">Gift card code</label>
+      <input id="gift-card-code" name="code" class="input input-sm flex-1 font-mono uppercase" placeholder="Gift card code"
+             autocomplete="off" required>
+      <button type="submit" class="btn btn-sm">Add card</button>
+    </form>
+  {% endif %}
+  <p class="text-xs opacity-60 mt-3">Rewards are added in a later phase.</p>
+</div>

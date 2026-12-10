@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 
@@ -42,6 +42,23 @@ class Order(models.Model):
     order_type = models.CharField(max_length=20, choices=Type.choices, default=Type.ONLINE)
     placed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders")
     pickup_time = models.DateTimeField(null=True, blank=True, help_text="Chosen pickup slot. Null for in-store orders.")
+    rewards_account = models.ForeignKey(
+        "accounts.RewardsAccount", on_delete=models.PROTECT, null=True, blank=True, related_name="orders"
+    )
+    customer_name = models.CharField(max_length=80, blank=True)
+    gift_card = models.ForeignKey(
+        "payments.GiftCard",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="The gift card chosen at checkout, while this is a cart.",
+    )
+    # Totals snapshotted when the order is placed. Null while a cart.
+    subtotal = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    discount_total = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    tax = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    total = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -69,6 +86,56 @@ class Order(models.Model):
     def existing_cart(cls, user):
         """The user's cart, or None. Unlike cart_for, never creates one."""
         return cls.all_objects.filter(placed_by=user, status=cls.Status.CART).first()
+
+    # Forward-only moves. Cancelling (any active status) arrives with the cancel service in Phase 15.
+    NEXT_STATUSES = {
+        Status.CART: {Status.PLACED, Status.PREPARING},  # online orders are placed; in-store go to preparing
+        Status.PLACED: {Status.PREPARING},
+        Status.PREPARING: {Status.READY},
+        Status.READY: {Status.PICKED_UP},
+    }
+
+    def change_status(self, new_status, by, reason=""):
+        """The one way an order's status changes: forward only, recorded as an OrderStatusChange.
+
+        Customers may only place their own cart; every other move is for staff.
+        """
+        if new_status not in self.NEXT_STATUSES.get(self.status, set()):
+            raise ValidationError(f"An order can't move from {self.get_status_display()} to {new_status}.")
+        placing_own_cart = self.status == self.Status.CART and by.pk == self.placed_by_id
+        if not (by.is_employee_or_admin or placing_own_cart):
+            raise PermissionDenied
+        change = OrderStatusChange.objects.create(
+            order=self, from_status=self.status, to_status=new_status, changed_by=by, reason=reason
+        )
+        self.status = new_status
+        self.save(update_fields=["status", "updated_at"])
+        return change
+
+    def set_gift_card(self, gift_card, account):
+        """Choose (or with None, clear) the gift card this cart will be paid with."""
+        self.ensure_cart()
+        if gift_card is not None and not gift_card.is_usable_by(account):
+            raise ValidationError("That gift card can't be used. Pick another.")
+        self.gift_card = gift_card
+        self.save(update_fields=["gift_card", "updated_at"])
+
+    def gift_card_amount(self, total, account):
+        """How much of `total` the chosen gift card covers (0 if none is chosen or it can't be used)."""
+        card = self.gift_card
+        if card is None or not card.is_usable_by(account):
+            return Decimal("0.00")
+        return min(card.balance, total)
+
+    def snapshot_prices(self):
+        """Copy current prices and names onto the lines and their add-ins, so receipts never change."""
+        for line in self.items.select_related("item_size").prefetch_related("add_ins__add_in"):
+            line.unit_price = line.item_size.price
+            line.save(update_fields=["unit_price"])
+            for add_in in line.add_ins.all():
+                add_in.unit_price = add_in.add_in.price
+                add_in.name = add_in.add_in.name
+                add_in.save(update_fields=["unit_price", "name"])
 
     def ensure_cart(self):
         if self.status != self.Status.CART:
@@ -145,6 +212,23 @@ class Order(models.Model):
         discount = min(self.calculate_discount(), subtotal)
         tax = ((subtotal - discount) * tax_rate).quantize(CENT, rounding=ROUND_HALF_UP)
         return Totals(subtotal=subtotal, discount=discount, tax=tax, total=subtotal - discount + tax)
+
+
+class OrderStatusChange(models.Model):
+    """One step in an order's status history."""
+
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="status_changes")
+    from_status = models.CharField(max_length=20, choices=Order.Status.choices)
+    to_status = models.CharField(max_length=20, choices=Order.Status.choices)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    changed_at = models.DateTimeField(auto_now_add=True)
+    reason = models.CharField(max_length=200, blank=True, help_text="Required when cancelling.")
+
+    class Meta:
+        ordering = ["changed_at", "pk"]
+
+    def __str__(self):
+        return f"#{self.order_id}: {self.from_status} → {self.to_status}"
 
 
 class OrderItem(models.Model):
