@@ -18,4 +18,6 @@ urlpatterns = [
     path("checkout/pay/", views.checkout_pay, name="checkout_pay"),
     path("checkout/complete/", views.checkout_complete, name="checkout_complete"),
     path("staff/board/", views.staff_board, name="staff_board"),
+    path("staff/orders/<int:pk>/", views.staff_order_detail, name="staff_order_detail"),
+    path("staff/orders/<int:pk>/advance/", views.staff_order_advance, name="staff_order_advance"),
 ]

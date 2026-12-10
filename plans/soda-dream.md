@@ -218,12 +218,12 @@ The staff board at `/staff/board/` with Placed, Preparing, and Ready columns, re
 
 ### Acceptance criteria
 
-- [ ] Status-change method is tested: forward-only, staff-only (PermissionDenied for customers), records from/to/changed-by/timestamp.
-- [ ] Advancing from Ready to picked_up removes the card from the board.
-- [ ] Polling doesn't reset the Find box or jump while typing.
-- [ ] Find matches name, phone, and order number.
-- [ ] Customers get 403 on the board, drawer, and advance URLs.
-- [ ] `seed_demo` creates today's orders in each board column.
+- [x] Status-change method is tested: forward-only, staff-only (PermissionDenied for customers), records from/to/changed-by/timestamp.
+- [x] Advancing from Ready to picked_up removes the card from the board.
+- [x] Polling doesn't reset the Find box or jump while typing.
+- [x] Find matches name, phone, and order number.
+- [x] Customers get 403 on the board, drawer, and advance URLs.
+- [x] `seed_demo` creates today's orders in each board column.
 
 ---
 

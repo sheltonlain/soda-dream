@@ -1,0 +1,76 @@
+{# An order's details for staff: shared by the board's drawer and the order detail page. #}
+<div class="mb-3">
+  <div class="text-xs opacity-60">Order #{{ order.pk }} · {{ order.get_order_type_display }}</div>
+  <h2 id="drawer-title" class="text-2xl font-bold">{{ order.customer_name|default:"Guest" }}</h2>
+  <div class="text-sm opacity-70">
+    {% if order.rewards_account %}Rewards: {{ order.rewards_account }}{% else %}No rewards account{% endif %}
+  </div>
+</div>
+
+<div class="flex items-center gap-2 mb-4">
+  <span class="badge {% if order.status == 'cancelled' %}badge-error{% elif order.status == 'picked_up' %}badge-ghost{% else %}badge-primary{% endif %}"
+        data-testid="detail-status">{{ order.get_status_display }}</span>
+  <span class="text-sm">{% if pickup_label %}Pickup {{ pickup_label }}{% else %}Walk-in{% endif %}</span>
+</div>
+
+{% if order.next_status %}
+  <form method="post" action="{% url 'orders:staff_order_advance' order.pk %}" class="mb-4"
+        {% if in_drawer %}hx-post="{% url 'orders:staff_order_advance' order.pk %}" hx-target="#board-columns"
+        hx-include="#id_find" hx-disabled-elt="find button"{% endif %}>
+    {% csrf_token %}
+    <button type="submit" class="btn btn-primary w-full">{{ order.advance_label }}</button>
+  </form>
+{% endif %}
+
+<h3 class="font-bold text-sm uppercase opacity-60 mb-1">Items</h3>
+<ul class="divide-y divide-base-200 mb-4">
+  {% for line in lines %}
+    <li class="py-1 flex justify-between gap-3">
+      <div>
+        <span class="font-medium">{% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}</span>
+        <span class="text-sm opacity-70">· {{ line.item_size.size.name }}</span>
+        {% if line.add_ins.all %}
+          <ul class="text-xs opacity-70 ml-3">
+            {% for a in line.add_ins.all %}
+              <li>{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} +${{ a.total }}{% endif %}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+      <span class="text-sm">${{ line.line_total }}</span>
+    </li>
+  {% empty %}
+    <li class="py-1 text-sm opacity-60">No items.</li>
+  {% endfor %}
+</ul>
+
+<h3 class="font-bold text-sm uppercase opacity-60 mb-1">Payment</h3>
+<dl class="text-sm mb-4 space-y-1">
+  {% if order.total is not None %}
+    <div class="flex justify-between"><dt>Subtotal</dt><dd>${{ order.subtotal }}</dd></div>
+    {% if order.discount_total %}
+      <div class="flex justify-between text-success"><dt>Rewards discount</dt><dd>−${{ order.discount_total }}</dd></div>
+    {% endif %}
+    <div class="flex justify-between"><dt>Tax</dt><dd>${{ order.tax }}</dd></div>
+    <div class="flex justify-between font-bold border-t border-base-200 pt-1"><dt>Total</dt><dd>${{ order.total }}</dd></div>
+  {% endif %}
+  {% for payment in payments %}
+    <div class="flex justify-between opacity-80" data-testid="payment-row">
+      <dt>{{ payment.description }}</dt><dd>${{ payment.amount }}</dd>
+    </div>
+  {% empty %}
+    <div class="opacity-60">No payments recorded.</div>
+  {% endfor %}
+</dl>
+
+<h3 class="font-bold text-sm uppercase opacity-60 mb-1">Status timeline</h3>
+<ol class="flex flex-col gap-1" data-testid="timeline">
+  {% for change in timeline %}
+    <li class="flex flex-wrap gap-2 text-sm">
+      <span class="w-16 opacity-60">{{ change.changed_at|time:"g:i A" }}</span>
+      <span class="badge badge-sm">{{ change.get_to_status_display }}</span>
+      <span class="opacity-70">by {{ change.changed_by.get_full_name|default:change.changed_by.get_username }}</span>
+      {% if change.reason %}<span class="italic opacity-70">— “{{ change.reason }}”</span>{% endif %}
+    </li>
+  {% endfor %}
+</ol>

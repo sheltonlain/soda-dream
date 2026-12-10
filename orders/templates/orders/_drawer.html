@@ -1,0 +1,13 @@
+{# Swapped into #drawer on the board. Reloads itself after any status change (the board-changed event). #}
+<div class="fixed inset-0 z-50 bg-black/30 flex justify-end" data-testid="drawer"
+     hx-get="{% url 'orders:staff_order_detail' order.pk %}" hx-target="#drawer"
+     hx-trigger="board-changed from:body"
+     onclick="if (event.target === this) closeDrawer()">
+  <aside class="w-full max-w-md bg-base-100 h-full overflow-y-auto p-5 shadow-xl"
+         role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="flex justify-end">
+      <button type="button" class="btn btn-sm btn-circle btn-ghost" aria-label="Close" onclick="closeDrawer()">✕</button>
+    </div>
+    {% include "orders/_order_detail.html" with in_drawer=True %}
+  </aside>
+</div>

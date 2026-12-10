@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -122,6 +123,47 @@ class Order(models.Model):
         self.status = new_status
         self.save(update_fields=["status", "updated_at"])
         return change
+
+    # The board's one-tap step for each active status.
+    ADVANCE_STEPS = {
+        Status.PLACED: Status.PREPARING,
+        Status.PREPARING: Status.READY,
+        Status.READY: Status.PICKED_UP,
+    }
+
+    @property
+    def next_status(self):
+        """Where the board's one-tap button moves this order, or None when it can't move on."""
+        return self.ADVANCE_STEPS.get(self.status)
+
+    ADVANCE_LABELS = {
+        Status.PLACED: "Start preparing",
+        Status.PREPARING: "Mark ready",
+        Status.READY: "Picked up",
+    }
+    NEW_FOR = timedelta(minutes=2)  # how long a placed order wears the board's NEW badge
+
+    @property
+    def advance_label(self):
+        return self.ADVANCE_LABELS.get(self.status, "")
+
+    def advance(self, by):
+        """Move a placed order one step forward (the board's one-tap button). Staff only."""
+        if self.next_status is None:
+            raise ValidationError(f"Order #{self.pk} is {self.get_status_display().lower()} and can't move on.")
+        return self.change_status(self.next_status, by=by)
+
+    def status_since(self):
+        """When the order entered its current status. Uses the board query's `status_changed_at` when present."""
+        annotated = getattr(self, "status_changed_at", None)
+        if annotated is not None:
+            return annotated
+        last = self.status_changes.order_by("-changed_at", "-pk").first()
+        return last.changed_at if last else self.created_at
+
+    def is_new(self, now):
+        """True for a placed order that arrived within the last couple of minutes."""
+        return self.status == self.Status.PLACED and now - self.status_since() < self.NEW_FOR
 
     def set_gift_card(self, gift_card, account):
         """Choose (or with None, clear) the gift card this cart will be paid with."""

@@ -1,0 +1,26 @@
+{% if board_error %}
+  <div role="alert" class="alert alert-warning mb-3" data-testid="board-error">{{ board_error }}</div>
+{% endif %}
+{% if find %}
+  <div class="alert {% if found_count %}alert-info{% else %}alert-warning{% endif %} py-2 mb-3 text-sm" data-testid="find-note">
+    <span>{{ found_count }} matching order{{ found_count|pluralize }} for “{{ find }}”</span>
+    <a href="{% url 'orders:staff_board' %}" class="btn btn-xs">Clear</a>
+  </div>
+{% endif %}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  {% for column in columns %}
+    <section class="bg-base-100 rounded-box shadow-sm flex flex-col min-h-[300px]" data-column="{{ column.status }}">
+      <h2 class="px-4 py-3 border-b border-base-200 rounded-t-box font-bold flex justify-between
+                 {% if column.status == 'placed' %}bg-info/20{% elif column.status == 'preparing' %}bg-warning/20{% else %}bg-success/20{% endif %}">
+        {{ column.title }}<span class="badge">{{ column.orders|length }}</span>
+      </h2>
+      <div class="p-3 flex flex-col gap-3">
+        {% for order in column.orders %}
+          {% include "orders/_board_card.html" %}
+        {% empty %}
+          <p class="text-center text-sm opacity-50 py-8">Nothing here</p>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+</div>

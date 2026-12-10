@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Order #{{ order.pk }} · Soda Dream{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto">
+  <a href="{% url 'orders:staff_board' %}" class="btn btn-ghost btn-sm mb-2">← Board</a>
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-5">
+      {% include "orders/_order_detail.html" with in_drawer=False %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,6 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Board · Soda Dream{% endblock %}
 {% block content %}
-<h1 class="text-3xl font-bold mb-4">Order board</h1>
-<p>The live order board is coming soon.</p>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+  <h1 class="text-3xl font-bold">Live orders</h1>
+  {# Find stays outside the polled columns so a refresh never touches what staff are typing. #}
+  <form id="board-find" method="get" action="{% url 'orders:staff_board' %}" role="search"
+        hx-get="{% url 'orders:staff_board' %}" hx-target="#board-columns" hx-push-url="true"
+        hx-sync="#board-columns:replace"
+        hx-trigger="input changed delay:300ms from:#id_find, search from:#id_find, submit">
+    <label class="input input-sm w-64">
+      <svg class="h-4 w-4 opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input type="search" name="find" id="id_find" value="{{ find }}" placeholder="Find order: name, phone, #"
+             aria-label="Find order" autocomplete="off">
+    </label>
+    <noscript><button type="submit" class="btn btn-sm">Find</button></noscript>
+  </form>
+</div>
+<p class="text-xs opacity-60 mb-3">Refreshes every 10 seconds · tap a card for details</p>
+
+<div id="board-columns"
+     hx-get="{% url 'orders:staff_board' %}" hx-include="#id_find"
+     hx-trigger="every 10s [boardCanRefresh()]">
+  {% include "orders/_board_columns.html" %}
+</div>
+
+<div id="drawer"></div>
+
+<script>
+  // The poll skips a beat while staff are typing in Find, so cards don't change under them.
+  let boardLastTyped = 0;
+  document.getElementById("id_find").addEventListener("input", () => { boardLastTyped = Date.now(); });
+  function boardCanRefresh() { return Date.now() - boardLastTyped > 3000; }
+
+  function closeDrawer() { document.getElementById("drawer").innerHTML = ""; }
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDrawer(); });
+</script>
 {% endblock %}

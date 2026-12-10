@@ -28,6 +28,23 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 10: staff live board basics
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md implement phase 10
+2. yes, go ahead with both
+3. yes, make them pass
+4. yes, go on to behavior 2
+5. yes, make it pass
+6. yes, manual checks pass
+7. are they necessary?
+8. yes, update PROMPTS.md then commit and push
+
+### Summary
+- **Outcome:** Built the staff board at `/staff/board/` with Placed, Preparing, and Ready columns, a 10-second HTMX poll that skips while staff type in Find, NEW badges for orders placed in the last 2 minutes, and a one-tap advance button per card (`/staff/orders/<pk>/advance/`). Added `Order.advance(by)` (one forward step through `change_status`), `board_orders(find)` in `orders/queries.py` (Find matches name, phone however typed, or order number; `#12` means order number only), and a detail drawer at `/staff/orders/<pk>/` (items, add-ins, totals, payments, status timeline) that reloads after any status change and doubles as a full page without HTMX. `seed_demo` now adds 6 of today's orders across all three columns, online and walk-in. TDD covered two behaviors: advancing one step (staff only) and the board query with Find. 263 tests pass.
+- **Deviations:** None from the recommended path. Questioned whether the two proposed CLAUDE.md lines were needed; agreed neither was, so CLAUDE.md is unchanged.
+- **Sideways:** The first `advance` test failed with an AttributeError (no method yet), not an assertion; a do-nothing stub fixed the RED step, and test 1 was rewritten to check saved state instead of the return value. Seeding the dev database silently skipped the board orders because the "once a day" check counted real Phase 9 test orders; narrowed it to the seeded regulars' orders. The next seed run then crashed (rolled back cleanly) because Dirty Dr. Fizz was sold out in the dev database; the seed now writes these earlier-in-the-shift lines directly instead of through `add_item`. An old seed test that expected no payments after reset was updated for the reseeded board orders.
+
 ## 2026-12-10 — Implemented phase 9: Stripe card payment
 
 ### Prompts

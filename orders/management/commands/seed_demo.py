@@ -1,6 +1,6 @@
 """Seed a demo shop. Extended in each plan phase; safe to run more than once."""
 
-from datetime import time
+from datetime import time, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -18,7 +18,8 @@ from menu.tests.factories import (
     MenuItemSizeFactory,
     SizeFactory,
 )
-from orders.models import Order, SlotOverride, StoreHours, StoreSettings
+from orders.models import SLOT_MINUTES, Order, SlotOverride, StoreHours, StoreSettings
+from orders.slots import local_now
 from payments.models import GiftCard, GiftCardTransaction, Payment, normalize_gift_card_code
 
 DRINK_SIZES = ["Small", "Medium", "Large"]
@@ -48,6 +49,38 @@ DEMO_CART = [
     ("Cherry Limeade", "Medium", 2, {"Vanilla": 2}),
     ("Build Your Own Soda", "Large", 1, {"Cola": 1, "Coconut": 1, "Lime": 1, "Coconut Cream": 1}),
     ("Sugar Cookie", "Regular", 1, {}),
+]
+
+# Regulars who order online but have no demo login: (username, first name, last name, phone).
+BOARD_CUSTOMERS = [
+    ("maya", "Maya", "Lopez", "8065550111"),
+    ("sam", "Sam", "Lee", "8065550112"),
+    ("jordan", "Jordan", "Kim", "8065550113"),
+    ("riley", "Riley", "Park", "8065550114"),
+]
+
+# Today's orders on the staff board: (regular's username, or a walk-in's name; status; minutes since placed;
+# pickup in 15-minute slots from the next slot, None for walk-ins; lines as in DEMO_CART).
+# The walk-in "Alex" uses the walk-in rewards account, so Find works by phone (806-555-0199).
+BOARD_ORDERS = [
+    ("maya", Order.Status.PLACED, 1, 1, [("Strawberry Dream", "Medium", 1, {}), ("Sugar Cookie", "Regular", 1, {})]),
+    ("sam", Order.Status.PLACED, 4, 2, [("Root Beer Float", "Large", 1, {})]),
+    ("jordan", Order.Status.PREPARING, 12, 0, [("Dirty Dr. Fizz", "Large", 2, {"Vanilla": 2})]),
+    (
+        "Alex",
+        Order.Status.PREPARING,
+        3,
+        None,
+        [("Cherry Limeade", "Small", 1, {}), ("Pretzel Bites", "Regular", 1, {})],
+    ),
+    (
+        "riley",
+        Order.Status.READY,
+        18,
+        -1,
+        [("Build Your Own Soda", "Medium", 1, {"Root Beer": 1, "Vanilla": 1, "Vanilla Cream": 1})],
+    ),
+    ("Taylor", Order.Status.READY, 9, None, [("Chocolate Chip Cookie", "Regular", 2, {})]),
 ]
 
 # (category, min choices, max choices or None, [(add-in, price, sold out)]). Bases: exactly one, on Build Your Own.
@@ -194,7 +227,8 @@ class Command(BaseCommand):
             self.stdout.write("Cleared store hours, slot overrides, and settings.")
             PointsTransaction.objects.all().delete()
             RewardsAccount.objects.all().delete()
-            User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()
+            usernames = [u[0] for u in DEMO_USERS] + [c[0] for c in BOARD_CUSTOMERS]
+            User.objects.filter(username__in=usernames).delete()
             self.stdout.write("Cleared demo logins and rewards accounts.")
             MenuItem.objects.all().delete()  # cascades to item sizes
             AddIn.objects.all().delete()
@@ -212,6 +246,7 @@ class Command(BaseCommand):
         self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
         self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
         self.seed_gift_card()
+        self.seed_board_orders()
 
     def seed_gift_card(self):
         """An unclaimed gift card with enough balance for the demo cart, once."""
@@ -221,6 +256,81 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(f"Unclaimed gift card {card.display_code} has ${card.balance} (add it at checkout).")
         )
+
+    def seed_board_orders(self):
+        """Today's orders in every board column, once a day. Needs the demo employee (DEMO_PASSWORD)."""
+        employee = User.objects.filter(username="employee").first()
+        if employee is None:
+            return
+        now = local_now()
+        regulars = [c[0] for c in BOARD_CUSTOMERS]
+        if Order.objects.filter(placed_by__username__in=regulars, created_at__date=now.date()).exists():
+            return  # already seeded today; real orders placed today don't count
+        for username, first, last, phone in BOARD_CUSTOMERS:
+            user, created = User.objects.get_or_create(
+                username=username, defaults={"first_name": first, "last_name": last, "phone": phone}
+            )
+            if created:
+                user.set_unusable_password()  # a regular in the demo data, not a login
+                user.phone_verified_at = timezone.now()
+                user.save()
+            RewardsAccount.objects.get_or_create(phone=phone, defaults={"user": user})
+        next_slot = now.replace(second=0, microsecond=0) + timedelta(minutes=-now.minute % SLOT_MINUTES)
+        for who, status, minutes_ago, slots_ahead, lines in BOARD_ORDERS:
+            pickup = None if slots_ahead is None else next_slot + timedelta(minutes=SLOT_MINUTES * slots_ahead)
+            self.seed_board_order(who, status, now - timedelta(minutes=minutes_ago), pickup, lines, employee)
+        self.stdout.write(self.style.SUCCESS(f"Seeded {len(BOARD_ORDERS)} of today's orders on the staff board."))
+
+    def seed_board_order(self, who, status, placed_at, pickup, lines, employee):
+        """Build an order as checkout or the counter would, move it along the board, then backdate its times."""
+        customer = User.objects.filter(username=who).first()
+        if customer:
+            placed_by, account, name = customer, customer.rewards_account, customer.get_full_name()
+            order_type, first_status = Order.Type.ONLINE, Order.Status.PLACED
+        else:  # a walk-in rung up by the employee
+            placed_by, name = employee, who
+            account = RewardsAccount.objects.get(phone=WALK_IN_PHONE) if who == "Alex" else None
+            order_type, first_status = Order.Type.IN_STORE, Order.Status.PREPARING
+        order = Order.all_objects.create(
+            placed_by=placed_by, order_type=order_type, customer_name=name, rewards_account=account, pickup_time=pickup
+        )
+        # Written directly, not with add_item: these were ordered earlier in the shift, so an item staff have
+        # since marked sold out still belongs on them.
+        for item_name, size_name, quantity, add_in_names in lines:
+            line = order.items.create(
+                item_size=MenuItemSize.objects.get(item__name=item_name, size__name=size_name), quantity=quantity
+            )
+            line.replace_add_ins({AddIn.objects.get(name=n): qty for n, qty in add_in_names.items()})
+        order.snapshot_prices()
+        totals = order.calculate_totals()
+        order.subtotal, order.discount_total, order.tax, order.total = (
+            totals.subtotal,
+            totals.discount,
+            totals.tax,
+            totals.total,
+        )
+        order.save()
+        if order_type == Order.Type.ONLINE:
+            Payment.objects.create(
+                order=order,
+                method=Payment.Method.STRIPE_CARD,
+                amount=totals.total,
+                card_last4="4242",
+                processor_id=f"seed_{order.pk}",
+            )
+        else:
+            Payment.objects.create(order=order, method=Payment.Method.CASH, amount=totals.total)
+        order.change_status(first_status, by=placed_by)
+        while order.status != status:
+            order.advance(by=employee)
+
+        # Spread the status changes between placing and now, so the timeline reads like a real shift.
+        Order.all_objects.filter(pk=order.pk).update(created_at=placed_at)
+        changes = list(order.status_changes.all())
+        span = local_now() - placed_at
+        for i, change in enumerate(changes):
+            change.changed_at = placed_at + span * i / (len(changes) + 0.5)
+            change.save(update_fields=["changed_at"])
 
     def seed_store(self):
         """Store settings (defaults: 8.25% tax, 15-minute lead time) and opening hours, once."""

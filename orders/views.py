@@ -18,6 +18,7 @@ from payments.models import GiftCard
 
 from .forms import CartLineForm
 from .models import Order, OrderItem, StoreSettings
+from .queries import board_orders
 from .services import PlacementError, complete_card_payment, place_online_order
 from .slots import available_slots, is_open_now, local_now, next_opening
 
@@ -25,12 +26,6 @@ VISIBLE_SLOTS = 16  # four rows of four per day; "Show more times" reveals the r
 
 # Sent with every response that changes the cart or a checkout choice; the checkout summary reloads on it.
 CHECKOUT_CHANGED = "checkout-changed"
-
-
-@role_required(*STAFF_ROLES)
-def staff_board(request):
-    """Staff live board. Placeholder until Phase 10."""
-    return render(request, "orders/staff_board.html")
 
 
 def _on_checkout_page(request):
@@ -445,3 +440,83 @@ def checkout_complete(request):
             "pickup_label": pickup_label(order.pickup_time, local_now()) if order.pickup_time else None,
         },
     )
+
+
+# --- Staff board ---------------------------------------------------------------------------------
+
+# Sent after a status change; an open detail drawer reloads itself on it.
+BOARD_CHANGED = "board-changed"
+
+BOARD_COLUMNS = [
+    (Order.Status.PLACED, "Placed"),
+    (Order.Status.PREPARING, "Preparing"),
+    (Order.Status.READY, "Ready for pickup"),
+]
+
+
+def _board_time_label(order, now):
+    """The big time on a board card: '2:30 PM' for today, 'Tomorrow 7:00 AM' otherwise, 'Walk-in' for in-store."""
+    if order.pickup_time is None:
+        return "Walk-in"
+    if timezone.localtime(order.pickup_time).date() == now.date():
+        return _time_label(order.pickup_time)
+    return f"{_day_label(order.pickup_time, now)} {_time_label(order.pickup_time)}"
+
+
+def _board_context(find, error=None):
+    find = (find or "").strip()
+    now = local_now()
+    orders = list(board_orders(find))
+    for order in orders:
+        order.show_new = order.is_new(now)
+        order.time_label = _board_time_label(order, now)
+    columns = [
+        {"status": status, "title": title, "orders": [o for o in orders if o.status == status]}
+        for status, title in BOARD_COLUMNS
+    ]
+    return {"columns": columns, "find": find, "found_count": len(orders), "board_error": error}
+
+
+@role_required(*STAFF_ROLES)
+@require_GET
+def staff_board(request):
+    """Staff live board: Placed, Preparing, and Ready columns. HTMX polls get only the columns partial."""
+    context = _board_context(request.GET.get("find"))
+    partial = request.htmx and not request.htmx.history_restore_request
+    response = render(request, "orders/_board_columns.html" if partial else "orders/staff_board.html", context)
+    patch_vary_headers(response, ["HX-Request"])
+    return response
+
+
+@role_required(*STAFF_ROLES)
+@require_POST
+def staff_order_advance(request, pk):
+    """The one-tap button: move an order to its next status. Returns the refreshed board columns."""
+    order = get_object_or_404(Order.objects, pk=pk)
+    error = None
+    try:
+        order.advance(by=request.user)
+    except ValidationError as e:
+        error = _error_text(e)  # a coworker moved it first, or it's finished
+    if not request.htmx:
+        if error:
+            messages.error(request, error)
+        return redirect("orders:staff_board")
+    response = render(request, "orders/_board_columns.html", _board_context(request.POST.get("find"), error))
+    return trigger_client_event(response, BOARD_CHANGED)
+
+
+@role_required(*STAFF_ROLES)
+@require_GET
+def staff_order_detail(request, pk):
+    """An order's details: items, add-ins, payments, and status timeline. HTMX gets the drawer."""
+    order = get_object_or_404(Order.objects.select_related("rewards_account"), pk=pk)
+    context = {
+        "order": order,
+        "lines": order.items.select_related("item_size__item", "item_size__size").prefetch_related("add_ins__add_in"),
+        "payments": order.payments.select_related("gift_card"),
+        "timeline": order.status_changes.select_related("changed_by"),
+        "pickup_label": pickup_label(order.pickup_time, local_now()) if order.pickup_time else None,
+    }
+    template = "orders/_drawer.html" if request.htmx else "orders/staff_order_detail.html"
+    return render(request, template, context)

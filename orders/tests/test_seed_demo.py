@@ -50,8 +50,8 @@ def test_seed_demo_creates_logins_and_a_walk_in_rewards_account(settings):
     assert cart.items.filter(add_ins__isnull=False).distinct().count() == 2
 
     call_command("seed_demo", reset=True)
-    assert RewardsAccount.objects.count() == 2
-    assert Order.all_objects.count() == 1
+    assert RewardsAccount.objects.filter(phone__in=["8065550100", "8065550199"]).count() == 2
+    assert Order.all_objects.filter(placed_by__username="customer").count() == 1  # just the cart
     assert User.objects.filter(username="customer").count() == 1
 
 
@@ -117,7 +117,35 @@ def test_seed_demo_reset_clears_placed_orders_and_their_payments(settings):
     order.status_changes.create(from_status="cart", to_status="placed", changed_by=customer)
     card.redeem(Decimal("5.00"), Payment.objects.create(order=order, method="gift_card", amount=5, gift_card=card))
 
+    payment = order.payments.get()
+
     call_command("seed_demo", reset=True)
 
-    assert not Payment.objects.exists()
+    assert not Order.all_objects.filter(pk=order.pk).exists()
+    assert not Payment.objects.filter(pk=payment.pk).exists()
+    assert not Payment.objects.filter(method=Payment.Method.GIFT_CARD).exists()
     assert GiftCard.objects.get().owner is None
+
+
+@pytest.mark.django_db
+def test_seed_demo_puts_todays_orders_in_every_board_column(settings):
+    from orders.queries import board_orders
+
+    settings.DEMO_PASSWORD = "demo-pass-123"
+    real = OrderFactory(customer_name="Already Here", status=Order.Status.CANCELLED)
+    call_command("seed_demo")  # a real order placed today doesn't stop the board seeding
+    call_command("seed_demo")  # rerun must not add a second set
+
+    orders = list(board_orders())
+    assert len(orders) == 6
+    statuses = {o.status for o in orders}
+    assert statuses == {Order.Status.PLACED, Order.Status.PREPARING, Order.Status.READY}
+    assert {o.order_type for o in orders} == {Order.Type.ONLINE, Order.Type.IN_STORE}
+    for order in orders:
+        assert order.total == sum(p.amount for p in order.payments.all())
+        assert order.status_changes.last().to_status == order.status
+    assert [o.customer_name for o in board_orders("806-555-0199")] == ["Alex"]  # the walk-in rewards account
+    assert list(Order.objects.exclude(status__in=statuses)) == [real]
+
+    call_command("seed_demo", reset=True)
+    assert len(board_orders()) == 6
