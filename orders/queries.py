@@ -43,3 +43,21 @@ def board_orders(find=""):
     if find and find.strip():
         orders = orders.filter(find_filter(find))
     return orders
+
+
+# Statuses a customer can filter their orders by. Anything else (including "cart") is ignored.
+CUSTOMER_STATUS_FILTERS = (
+    Order.Status.PLACED,
+    Order.Status.PREPARING,
+    Order.Status.READY,
+    Order.Status.PICKED_UP,
+    Order.Status.CANCELLED,
+)
+
+
+def customer_orders(user, status=""):
+    """A customer's own orders, newest first, optionally narrowed to one status."""
+    orders = Order.objects.visible_to(user).order_by("-created_at", "-pk")
+    if status in CUSTOMER_STATUS_FILTERS:
+        orders = orders.filter(status=status)
+    return orders

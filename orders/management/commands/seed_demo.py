@@ -18,7 +18,7 @@ from menu.tests.factories import (
     MenuItemSizeFactory,
     SizeFactory,
 )
-from orders.models import SLOT_MINUTES, Order, SlotOverride, StoreHours, StoreSettings
+from orders.models import SLOT_MINUTES, Order, OrderStatusChange, SlotOverride, StoreHours, StoreSettings
 from orders.slots import local_now
 from payments.models import GiftCard, GiftCardTransaction, Payment, normalize_gift_card_code
 
@@ -64,7 +64,9 @@ BOARD_CUSTOMERS = [
 # The walk-in "Alex" uses the walk-in rewards account, so Find works by phone (806-555-0199).
 # Urgency on the board: Alex waits 7 min (amber); Casey 14 min (red); Sam's preparing order is late (red);
 # Taylor has sat in Ready ~15 min (red); Riley's later order and Maya's tomorrow order wait in Upcoming.
+# "customer" is the demo login: their order shows live on the Orders page as staff move it along.
 BOARD_ORDERS = [
+    ("customer", Order.Status.PLACED, 3, 1, [("Cherry Limeade", "Medium", 1, {"Vanilla": 1})]),
     ("maya", Order.Status.PLACED, 1, 1, [("Strawberry Dream", "Medium", 1, {}), ("Sugar Cookie", "Regular", 1, {})]),
     ("sam", Order.Status.PLACED, 4, 1, [("Root Beer Float", "Large", 1, {})]),
     ("riley", Order.Status.PLACED, 6, 5, [("Cherry Limeade", "Large", 1, {})]),
@@ -87,6 +89,23 @@ BOARD_ORDERS = [
         [("Build Your Own Soda", "Medium", 1, {"Root Beer": 1, "Vanilla": 1, "Vanilla Cream": 1})],
     ),
     ("Taylor", Order.Status.READY, 25, None, [("Chocolate Chip Cookie", "Regular", 2, {})]),
+]
+
+# The demo customer's past orders, all picked up: (days ago, hour placed, rung up in store, lines as in DEMO_CART).
+# Twelve fill more than one page of the Orders page. In-store ones were linked to their rewards account by phone.
+CUSTOMER_HISTORY = [
+    (1, 15, False, [("Strawberry Dream", "Large", 1, {})]),
+    (2, 8, False, [("Rebel Rush", "Medium", 1, {"Blue Raspberry": 1})]),
+    (3, 12, True, [("Root Beer Float", "Medium", 1, {}), ("Sugar Cookie", "Regular", 2, {})]),
+    (5, 16, False, [("Cherry Limeade", "Large", 1, {"Fresh Lime Wedge": 1})]),
+    (6, 9, False, [("Dirty Dr. Fizz", "Medium", 1, {})]),
+    (8, 14, False, [("Build Your Own Soda", "Large", 1, {"Cream Soda": 1, "Cherry": 2})]),
+    (9, 11, True, [("Tropical Refresher", "Small", 1, {})]),
+    (11, 17, False, [("Blue Lagoon", "Medium", 2, {})]),
+    (13, 10, False, [("Orange Cream Float", "Large", 1, {})]),
+    (15, 13, False, [("Coconut Cove", "Small", 1, {}), ("Pretzel Bites", "Regular", 1, {})]),
+    (18, 15, False, [("Cherry Limeade", "Medium", 1, {})]),
+    (21, 8, False, [("Chocolate Chip Cookie", "Regular", 3, {})]),
 ]
 
 # (category, min choices, max choices or None, [(add-in, price, sold out)]). Bases: exactly one, on Build Your Own.
@@ -252,6 +271,7 @@ class Command(BaseCommand):
         self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
         self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
         self.seed_gift_card()
+        self.seed_customer_history()
         self.seed_board_orders()
 
     def seed_gift_card(self):
@@ -287,18 +307,48 @@ class Command(BaseCommand):
             self.seed_board_order(who, status, now - timedelta(minutes=minutes_ago), pickup, lines, employee)
         self.stdout.write(self.style.SUCCESS(f"Seeded {len(BOARD_ORDERS)} of today's orders on the staff board."))
 
-    def seed_board_order(self, who, status, placed_at, pickup, lines, employee):
-        """Build an order as checkout or the counter would, move it along the board, then backdate its times."""
+    def seed_customer_history(self):
+        """The demo customer's past orders, once. Needs the demo logins (DEMO_PASSWORD)."""
+        employee = User.objects.filter(username="employee").first()
+        customer = User.objects.filter(username="customer").first()
+        if employee is None or customer is None:
+            return
+        today = local_now().date()
+        if Order.objects.filter(placed_by=customer, created_at__date__lt=today).exists():
+            return
+        now = local_now()
+        for days_ago, hour, in_store, lines in reversed(CUSTOMER_HISTORY):  # oldest first, so numbers follow dates
+            placed_at = (now - timedelta(days=days_ago)).replace(hour=hour, minute=10, second=0, microsecond=0)
+            pickup = None if in_store else placed_at + timedelta(minutes=20)
+            who = customer.get_full_name() if in_store else "customer"
+            self.seed_board_order(
+                who, Order.Status.PICKED_UP, placed_at, pickup, lines, employee, account=customer.rewards_account
+            )
+        self.stdout.write(self.style.SUCCESS(f"Seeded {len(CUSTOMER_HISTORY)} past orders for the demo customer."))
+
+    def seed_board_order(self, who, status, placed_at, pickup, lines, employee, account=None):
+        """Build an order as checkout or the counter would, move it along its statuses, then backdate its times.
+
+        `who` is a username (an online order) or a walk-in's name (rung up by the employee, linked to `account`).
+        """
         customer = User.objects.filter(username=who).first()
         if customer:
             placed_by, account, name = customer, customer.rewards_account, customer.get_full_name()
             order_type, first_status = Order.Type.ONLINE, Order.Status.PLACED
         else:  # a walk-in rung up by the employee
             placed_by, name = employee, who
-            account = RewardsAccount.objects.get(phone=WALK_IN_PHONE) if who == "Alex" else None
+            if account is None and who == "Alex":
+                account = RewardsAccount.objects.get(phone=WALK_IN_PHONE)
             order_type, first_status = Order.Type.IN_STORE, Order.Status.PREPARING
+        # Created straight in its first status (recorded below as a change from cart): the demo customer keeps
+        # a saved cart, and the one-cart-per-user constraint forbids building this order as a second one.
         order = Order.all_objects.create(
-            placed_by=placed_by, order_type=order_type, customer_name=name, rewards_account=account, pickup_time=pickup
+            placed_by=placed_by,
+            order_type=order_type,
+            customer_name=name,
+            rewards_account=account,
+            pickup_time=pickup,
+            status=first_status,
         )
         # Written directly, not with add_item: these were ordered earlier in the shift, so an item staff have
         # since marked sold out still belongs on them.
@@ -326,14 +376,16 @@ class Command(BaseCommand):
             )
         else:
             Payment.objects.create(order=order, method=Payment.Method.CASH, amount=totals.total)
-        order.change_status(first_status, by=placed_by)
+        OrderStatusChange.objects.create(
+            order=order, from_status=Order.Status.CART, to_status=first_status, changed_by=placed_by
+        )
         while order.status != status:
             order.advance(by=employee)
 
-        # Spread the status changes between placing and now, so the timeline reads like a real shift.
+        # Spread the status changes over at most 30 minutes after placing, so the timeline reads like a real shift.
         Order.all_objects.filter(pk=order.pk).update(created_at=placed_at)
         changes = list(order.status_changes.all())
-        span = local_now() - placed_at
+        span = min(local_now() - placed_at, timedelta(minutes=30))
         for i, change in enumerate(changes):
             change.changed_at = placed_at + span * i / (len(changes) + 0.5)
             change.save(update_fields=["changed_at"])

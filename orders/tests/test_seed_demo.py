@@ -8,7 +8,7 @@ from django.utils import timezone
 from accounts.models import RewardsAccount, User
 from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize
 from menu.queries import menu_items
-from orders.management.commands.seed_demo import BOARD_ORDERS
+from orders.management.commands.seed_demo import BOARD_ORDERS, CUSTOMER_HISTORY
 from orders.models import Order, StoreSettings
 from orders.slots import local_now
 from orders.tests.factories import OrderFactory
@@ -55,7 +55,7 @@ def test_seed_demo_creates_logins_and_a_walk_in_rewards_account(settings):
 
     call_command("seed_demo", reset=True)
     assert RewardsAccount.objects.filter(phone__in=["8065550100", "8065550199"]).count() == 2
-    assert Order.all_objects.filter(placed_by__username="customer").count() == 1  # just the cart
+    assert Order.all_objects.filter(placed_by__username="customer", status=Order.Status.CART).count() == 1
     assert User.objects.filter(username="customer").count() == 1
 
 
@@ -149,7 +149,8 @@ def test_seed_demo_puts_todays_orders_in_every_board_column(settings):
         assert order.total == sum(p.amount for p in order.payments.all())
         assert order.status_changes.last().to_status == order.status
     assert [o.customer_name for o in board_orders("806-555-0199")] == ["Alex"]  # the walk-in rewards account
-    assert list(Order.objects.exclude(status__in=statuses)) == [real]
+    today = local_now().date()
+    assert list(Order.objects.exclude(status__in=statuses).filter(created_at__date=today)) == [real]
 
     now = local_now()
     window = timedelta(minutes=StoreSettings.load().upcoming_window_minutes)
@@ -160,3 +161,30 @@ def test_seed_demo_puts_todays_orders_in_every_board_column(settings):
 
     call_command("seed_demo", reset=True)
     assert len(board_orders()) == len(BOARD_ORDERS)
+
+
+@pytest.mark.django_db
+def test_seed_demo_gives_the_demo_customer_a_tracked_order_and_a_paged_history(settings):
+    from orders.queries import customer_orders
+    from orders.views import ORDERS_PAGE_SIZE
+
+    settings.DEMO_PASSWORD = "demo-pass-123"
+    call_command("seed_demo")
+    call_command("seed_demo")  # rerun must not add a second history
+
+    customer = User.objects.get(username="customer")
+    orders = list(customer_orders(customer))
+    assert len(orders) == len(CUSTOMER_HISTORY) + 1 > ORDERS_PAGE_SIZE  # a second page
+    in_progress = [o for o in orders if o.is_in_progress]
+    assert len(in_progress) == 1 and in_progress[0].status_changes.exists()
+    history = [o for o in orders if not o.is_in_progress]
+    assert {o.status for o in history} == {Order.Status.PICKED_UP}
+    assert {o.order_type for o in history} == {Order.Type.ONLINE, Order.Type.IN_STORE}
+    for order in history:
+        assert order.created_at.date() < local_now().date()
+        assert order.total == sum(p.amount for p in order.payments.all())
+        assert order.status_changes.last().changed_at > order.created_at
+    assert [o.pk for o in history] == sorted(o.pk for o in history)[::-1]  # numbered in date order
+
+    call_command("seed_demo", reset=True)
+    assert len(customer_orders(User.objects.get(username="customer"))) == len(CUSTOMER_HISTORY) + 1

@@ -1,0 +1,44 @@
+{# The customer's order list. Returned alone for HTMX filter and page changes. #}
+{% if page_obj.object_list %}
+  <ul class="card bg-base-100 shadow-sm divide-y divide-base-200" data-testid="order-list">
+    {% for order in page_obj %}
+      <li>
+        <a href="{% url 'orders:order_detail' order.pk %}" class="flex items-center gap-3 p-4 hover:bg-base-200" data-testid="order-row">
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold">Order #{{ order.pk }}
+              <span class="text-sm font-normal opacity-70">· {{ order.when_label }}</span>
+            </div>
+            <div class="text-sm opacity-70 truncate">
+              {% for line in order.items.all %}{% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+            </div>
+          </div>
+          <span class="badge {% if order.status == 'cancelled' %}badge-error{% elif order.status == 'picked_up' %}badge-ghost{% else %}badge-primary{% endif %}">{{ order.get_status_display }}</span>
+          <span class="font-semibold w-16 text-right">${{ order.total }}</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="flex justify-center mt-4" aria-label="Pages">
+      <div class="join">
+        {% for n in page_obj.paginator.page_range %}
+          {% querystring page=n as page_qs %}
+          <a href="{{ page_qs }}" class="join-item btn btn-sm {% if n == page_obj.number %}btn-active btn-primary{% endif %}"
+             hx-get="{{ page_qs }}" hx-target="#order-results" hx-push-url="true"
+             {% if n == page_obj.number %}aria-current="page"{% endif %}>{{ n }}</a>
+        {% endfor %}
+      </div>
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="text-center py-12 opacity-70" data-testid="no-orders">
+    {% if status_label %}
+      No {{ status_label|lower }} orders.
+      {% querystring status=None page=None as all_qs %}
+      <a href="{{ all_qs }}" class="link" hx-get="{{ all_qs }}" hx-target="#order-results" hx-push-url="true">Show all orders</a>
+    {% else %}
+      No orders yet. <a href="{% url 'menu:index' %}" class="link">Browse the menu</a>
+    {% endif %}
+  </div>
+{% endif %}

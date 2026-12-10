@@ -24,8 +24,8 @@
         {% endif %}
       {% else %}
         <a href="{% url 'menu:index' %}" class="btn btn-ghost btn-sm">Menu</a>
-        {# Orders, Rewards, and Account are wired up in later phases. #}
-        <span class="btn btn-ghost btn-sm btn-disabled">Orders</span>
+        <a href="{% url 'orders:my_orders' %}" class="btn btn-ghost btn-sm">Orders</a>
+        {# Rewards and Account are wired up in later phases. #}
         <span class="btn btn-ghost btn-sm btn-disabled">Rewards</span>
         <span class="btn btn-ghost btn-sm btn-disabled">Account</span>
         {% include "orders/_nav_cart.html" %}

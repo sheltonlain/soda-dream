@@ -2,6 +2,8 @@ from datetime import datetime, timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -16,9 +18,9 @@ from accounts.permissions import CUSTOMER_ROLES, STAFF_ROLES, role_required
 from payments import gateway
 from payments.models import GiftCard
 
-from .forms import CartLineForm
+from .forms import CartLineForm, CustomerOrderFilterForm
 from .models import Order, OrderItem, StoreSettings
-from .queries import board_orders
+from .queries import board_orders, customer_orders
 from .services import PlacementError, complete_card_payment, place_online_order
 from .slots import available_slots, is_open_now, local_now, next_opening
 
@@ -440,6 +442,98 @@ def checkout_complete(request):
             "pickup_label": pickup_label(order.pickup_time, local_now()) if order.pickup_time else None,
         },
     )
+
+
+# --- Customer orders -----------------------------------------------------------------------------
+
+ORDERS_PAGE_SIZE = 10
+
+TRACKER_STEPS = [
+    (Order.Status.PLACED, "Placed"),
+    (Order.Status.PREPARING, "Preparing"),
+    (Order.Status.READY, "Ready"),
+    (Order.Status.PICKED_UP, "Picked up"),
+]
+
+
+def _tracker_context(order):
+    """The order and its tracker steps, each marked done once the order has reached it."""
+    statuses = [status for status, _label in TRACKER_STEPS]
+    reached = statuses.index(order.status) if order.status in statuses else -1
+    return {
+        "order": order,
+        "steps": [{"label": label, "done": i <= reached} for i, (_status, label) in enumerate(TRACKER_STEPS)],
+    }
+
+
+def _order_when_label(order, now):
+    """When a customer's order is (or was) due: 'today 2:30 PM' while in progress, else its date."""
+    if order.pickup_time is None:
+        return "In store"
+    if order.is_in_progress:
+        return pickup_label(order.pickup_time, now)
+    return date_format(timezone.localtime(order.pickup_time), "M j, Y · g:i A")
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_GET
+def my_orders(request):
+    """The customer's Orders page: live trackers for orders in progress, then every order with a status filter.
+
+    HTMX requests (filter and page changes) get only the order list partial.
+    """
+    now = local_now()
+    form = CustomerOrderFilterForm(request.GET)
+    status = form.status_filter()
+    page_obj = Paginator(
+        customer_orders(request.user, status).prefetch_related("items__item_size__item"), ORDERS_PAGE_SIZE
+    ).get_page(request.GET.get("page"))
+    for order in page_obj:
+        order.when_label = _order_when_label(order, now)
+    context = {
+        "form": form,
+        "status": status,
+        "status_label": Order.Status(status).label if status else "",
+        "page_obj": page_obj,
+    }
+    partial = request.htmx and not request.htmx.history_restore_request
+    if not partial:
+        in_progress = (
+            Order.objects.visible_to(request.user)
+            .filter(status__in=Order.ADVANCE_STEPS)
+            .order_by(Coalesce("pickup_time", "created_at"), "pk")
+        )
+        context["trackers"] = [
+            {**_tracker_context(order), "when_label": _order_when_label(order, now)} for order in in_progress
+        ]
+        context["has_rewards_account"] = _rewards_account(request.user) is not None
+    response = render(request, "orders/_order_list.html" if partial else "orders/my_orders.html", context)
+    patch_vary_headers(response, ["HX-Request"])
+    return response
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_GET
+def order_detail(request, pk):
+    """A receipt for one of the customer's orders, with its live tracker while it's in progress."""
+    order = get_object_or_404(Order.objects.visible_to(request.user).select_related("rewards_account"), pk=pk)
+    cancel = order.status_changes.filter(to_status=Order.Status.CANCELLED).last()
+    context = {
+        **_tracker_context(order),
+        "lines": order.items.select_related("item_size__item", "item_size__size").prefetch_related("add_ins__add_in"),
+        "payments": order.payments.select_related("gift_card"),
+        "when_label": _order_when_label(order, local_now()),
+        "cancel_reason": cancel.reason if cancel else "",
+    }
+    return render(request, "orders/order_detail.html", context)
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_GET
+def order_tracker(request, pk):
+    """The live status tracker for one of the customer's orders. Polled while the order is in progress."""
+    order = get_object_or_404(Order.objects.visible_to(request.user), pk=pk)
+    return render(request, "orders/_tracker.html", _tracker_context(order))
 
 
 # --- Staff board ---------------------------------------------------------------------------------

@@ -2,7 +2,8 @@ from django import forms
 from django.db.models import Prefetch
 
 from menu.models import MAX_ADD_IN_UNITS, AddIn
-from orders.models import MAX_LINE_QUANTITY
+from orders.models import MAX_LINE_QUANTITY, Order
+from orders.queries import CUSTOMER_STATUS_FILTERS
 
 
 class SizeChoiceField(forms.ModelChoiceField):
@@ -85,3 +86,17 @@ class CartLineForm(forms.Form):
 
     def add_in_errors(self):
         return [e for name, errs in self.errors.items() if name.startswith(("cat_", "addin_")) for e in errs]
+
+
+class CustomerOrderFilterForm(forms.Form):
+    """Status filter for the customer's Orders page. Bound to request.GET so it lives in the URL."""
+
+    status = forms.ChoiceField(
+        choices=[("", "All orders")] + [(s.value, s.label) for s in map(Order.Status, CUSTOMER_STATUS_FILTERS)],
+        required=False,
+    )
+
+    def status_filter(self):
+        """The chosen status, or "" for all (an unknown status is ignored)."""
+        self.is_valid()
+        return self.cleaned_data.get("status") or ""

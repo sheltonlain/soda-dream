@@ -1,0 +1,19 @@
+{# Live status for one order. Re-polls itself every 15 seconds until it's picked up or cancelled. #}
+<div id="tracker-{{ order.pk }}" data-testid="tracker"
+     {% if order.is_in_progress %}hx-get="{% url 'orders:order_tracker' order.pk %}" hx-trigger="every 15s" hx-swap="outerHTML"{% endif %}>
+  {% if order.status == "cancelled" %}
+    <div role="alert" class="alert alert-error" data-testid="tracker-status">Cancelled. This order won't be made.</div>
+  {% else %}
+    <ul class="steps w-full">
+      {% for step in steps %}
+        <li class="step {% if step.done %}step-primary{% endif %}">{{ step.label }}</li>
+      {% endfor %}
+    </ul>
+    <p class="text-center mt-2 text-sm" data-testid="tracker-status">
+      {% if order.status == "placed" %}We've got your order.
+      {% elif order.status == "preparing" %}We're making your order now.
+      {% elif order.status == "ready" %}Your order is ready. Come pick it up!
+      {% elif order.status == "picked_up" %}Picked up. Enjoy!{% endif %}
+    </p>
+  {% endif %}
+</div>

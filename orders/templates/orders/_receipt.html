@@ -1,0 +1,43 @@
+{# Items and payment breakdown for a placed order. Shared by the checkout confirmation and the customer receipt. #}
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body p-4">
+    <h2 class="card-title text-lg">Your order</h2>
+    <ul class="divide-y divide-base-200">
+      {% for line in lines %}
+        <li class="flex justify-between gap-3 py-2">
+          <div>
+            <span class="font-semibold">{% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}</span>
+            <span class="text-sm opacity-70">· {{ line.item_size.size.name }} ${{ line.base_price }}</span>
+            {% if line.add_ins.all %}
+              <ul class="text-xs opacity-70">
+                {% for a in line.add_ins.all %}
+                  <li>{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} +${{ a.total }}{% endif %}</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+          <span class="font-semibold">${{ line.line_total }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body p-4">
+    <h2 class="card-title text-lg">Payment</h2>
+    <dl class="text-sm space-y-1">
+      <div class="flex justify-between"><dt>Subtotal</dt><dd>${{ order.subtotal }}</dd></div>
+      {% if order.discount_total %}
+        <div class="flex justify-between text-success"><dt>Rewards discount</dt><dd>−${{ order.discount_total }}</dd></div>
+      {% endif %}
+      <div class="flex justify-between"><dt>Tax</dt><dd>${{ order.tax }}</dd></div>
+      <div class="flex justify-between font-bold border-t border-base-200 pt-2"><dt>Total</dt><dd>${{ order.total }}</dd></div>
+      {% for payment in payments %}
+        <div class="flex justify-between {% if payment.amount < 0 %}text-success{% else %}opacity-80{% endif %}" data-testid="payment-row">
+          <dt>{% if payment.amount < 0 %}Refund · {% endif %}{{ payment.description }}</dt><dd>${{ payment.amount }}</dd>
+        </div>
+      {% endfor %}
+    </dl>
+  </div>
+</section>

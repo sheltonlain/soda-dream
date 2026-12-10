@@ -43,7 +43,18 @@ def _duration(minutes):
     return f"{hours} hr {minutes} min" if minutes else f"{hours} hr"
 
 
-class PlacedOrderManager(models.Manager):
+class OrderQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """Staff see every order; customers only orders linked to their rewards account (online or in-store)."""
+        if user.is_employee_or_admin:
+            return self
+        account = getattr(user, "rewards_account", None)
+        if account is None:
+            return self.none()
+        return self.filter(rewards_account=account)
+
+
+class PlacedOrderManager(models.Manager.from_queryset(OrderQuerySet)):
     """Staff-facing manager: hides carts (online carts and POS drafts)."""
 
     def get_queryset(self):
@@ -160,6 +171,11 @@ class Order(models.Model):
         Status.READY: "Picked up",
     }
     NEW_FOR = timedelta(minutes=2)  # how long a placed order wears the board's NEW badge
+
+    @property
+    def is_in_progress(self):
+        """Placed, preparing, or ready: the customer's tracker keeps polling until it's picked up or cancelled."""
+        return self.status in self.ADVANCE_STEPS
 
     @property
     def advance_label(self):

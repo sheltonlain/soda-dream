@@ -254,11 +254,11 @@ The customer Orders page at `/orders/`: a live tracker for the current order (Pl
 
 ### Acceptance criteria
 
-- [ ] `visible_to` is tested: staff see all, customers only their own, others 404.
-- [ ] A customer opening another customer's order gets 404.
-- [ ] Tracker stops polling once the order is picked up or cancelled.
-- [ ] In-store orders linked to the customer's rewards account appear in their history.
-- [ ] Status filter and pagination work and are kept in the URL.
+- [x] `visible_to` is tested: staff see all, customers only their own, others 404.
+- [x] A customer opening another customer's order gets 404.
+- [x] Tracker stops polling once the order is picked up or cancelled.
+- [x] In-store orders linked to the customer's rewards account appear in their history.
+- [x] Status filter and pagination work and are kept in the URL.
 
 ---
 
