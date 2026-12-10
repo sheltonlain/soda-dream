@@ -5,7 +5,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.tests.factories import VerifiedCustomerFactory
-from menu.tests.factories import make_item
+from menu.tests.factories import AddInFactory, make_item
 from orders.models import Order, SlotOverride
 from orders.tests.factories import CartFactory, OrderFactory, OrderItemFactory
 from orders.tests.test_slots import TODAY, at
@@ -186,12 +186,30 @@ def test_unverified_customers_can_view_but_not_proceed(client, shop, customer):
     assert reverse("accounts:verify_phone") in response.content.decode()
 
 
-def test_sold_out_lines_block_checkout(client, shopper):
+def test_sold_out_lines_block_checkout_and_name_the_item(client, shopper):
     item = shopper.items.get().item_size.item
     item.is_sold_out = True
     item.save()
 
-    assert client.get(CHECKOUT).context["blocker"] == "Remove or edit sold-out items to check out."
+    assert client.get(CHECKOUT).context["blocker"] == f"{item.name} is sold out. Remove or edit it to check out."
+
+
+def test_the_blocker_names_a_sold_out_add_in_and_every_sold_out_item(client, shopper):
+    line = shopper.items.get()
+    vanilla = AddInFactory(name="Vanilla")
+    line.item_size.item.allowed_add_in_categories.add(vanilla.category)
+    line.replace_add_ins({vanilla: 1})
+    vanilla.is_sold_out = True
+    vanilla.save()
+    other = make_item(name="Cookie", prices=["2.00"])
+    OrderItemFactory(order=shopper, item_size=other.item_sizes.get())
+    other.is_sold_out = True
+    other.save()
+
+    blocker = client.get(CHECKOUT).context["blocker"]
+
+    item = line.item_size.item.name
+    assert blocker == f"Vanilla (in {item}) and Cookie are sold out. Remove or edit them to check out."
 
 
 def test_empty_cart_blocks_checkout(client, shop, db):

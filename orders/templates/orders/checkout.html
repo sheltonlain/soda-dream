@@ -34,7 +34,105 @@
       {% include "orders/_checkout_summary.html" %}
     </div>
   </section>
+
+  {% if stripe_publishable_key and cart %}
+    {# Card payment. The Stripe Payment Element is mounted once here, outside the summary, so HTMX swaps never remount it. #}
+    <section class="card bg-base-100 shadow-sm hidden" id="card-section"
+             data-publishable-key="{{ stripe_publishable_key }}"
+             data-pay-url="{% url 'orders:checkout_pay' %}">
+      <div class="card-body p-4">
+        <h2 class="card-title text-lg">Card</h2>
+        <div id="payment-element" class="min-h-10"></div>
+        <div role="alert" class="alert alert-error text-sm hidden" id="pay-error"></div>
+        <button type="button" class="btn btn-primary w-full" id="pay-button" data-testid="pay-button">Pay</button>
+        <p class="text-xs opacity-60 text-center">Test mode: use card 4242 4242 4242 4242, any future date, any CVC.</p>
+      </div>
+    </section>
+  {% endif %}
 </div>
+{% if stripe_publishable_key and cart %}
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+  // Card payment: show the card form when the summary says money is due on a card, keep its amount in step,
+  // and on Pay ask the server to prepare the payment, then confirm it with Stripe (which returns to the
+  // confirmation page). Points and gift card are only charged on the server after the card is approved.
+  (() => {
+    const section = document.getElementById("card-section");
+    const button = document.getElementById("pay-button");
+    const errorBox = document.getElementById("pay-error");
+    let stripe = null;
+    let elements = null;
+    let amountLabel = "";
+
+    function showError(message) {
+      errorBox.textContent = message || "";
+      errorBox.classList.toggle("hidden", !message);
+    }
+
+    function setBusy(busy) {
+      button.disabled = busy;
+      button.textContent = busy ? "Processing…" : `Pay ${amountLabel}`;
+    }
+
+    function sync() {
+      const state = document.querySelector("[data-pay-state]");
+      if (!state) {
+        section.classList.add("hidden");
+        return;
+      }
+      const amount = parseInt(state.dataset.amountCents, 10);
+      amountLabel = state.dataset.amountLabel;
+      section.classList.remove("hidden");
+      if (!elements) {
+        stripe = Stripe(section.dataset.publishableKey);
+        elements = stripe.elements({ mode: "payment", amount, currency: "usd" });
+        elements.create("payment").mount("#payment-element");
+      } else {
+        elements.update({ amount });
+      }
+      if (!button.disabled) button.textContent = `Pay ${amountLabel}`;
+    }
+
+    async function pay() {
+      showError("");
+      setBusy(true);
+      try {
+        const { error: formError } = await elements.submit();
+        if (formError) throw new Error(formError.message);
+        const response = await fetch(section.dataset.payUrl, {
+          method: "POST",
+          headers: { "X-CSRFToken": "{{ csrf_token }}" },
+        });
+        const data = await response.json().catch(() => ({
+          error: "Something went wrong starting your payment. Your card wasn't charged. Please try again.",
+        }));
+        if (data.redirect) {
+          window.location = data.redirect;
+          return;
+        }
+        if (data.error) throw new Error(data.error);
+        const { error } = await stripe.confirmPayment({
+          elements,
+          clientSecret: data.client_secret,
+          confirmParams: { return_url: data.return_url },
+        });
+        // Only reached when the card was declined or couldn't be confirmed; success redirects.
+        throw new Error(error.message);
+      } catch (e) {
+        showError(e.message);
+        setBusy(false);
+        htmx.trigger(document.body, "checkout-changed"); // the cart may have changed under us
+      }
+    }
+
+    button.addEventListener("click", pay);
+    document.body.addEventListener("htmx:afterSettle", (event) => {
+      if (event.detail.target.id === "checkout-summary") sync();
+    });
+    sync();
+  })();
+</script>
+{% endif %}
 <script>
   // "Show more times": reveal the rest of a day's pickup times. Delegated so it survives HTMX swaps.
   document.addEventListener("click", (event) => {

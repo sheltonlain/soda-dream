@@ -198,13 +198,13 @@ The processor-neutral gateway module and the Stripe Payment Element on the check
 
 ### Acceptance criteria
 
-- [ ] No Stripe objects, exceptions, or non-payment IDs leave the gateway module; tests use a fake gateway.
-- [ ] Mixed gift card + card payment writes two Payment rows that add up to the order total.
-- [ ] A declined card leaves the cart, gift card balance, and points untouched.
-- [ ] A mismatched amount or a PaymentIntent for a different cart is rejected.
-- [ ] A sold-out item or full slot discovered after the charge triggers an automatic refund and a clear message.
-- [ ] A repeated return-URL hit for the same PaymentIntent does not place a second order (existing Payment with the same processor ID is a secondary check).
-- [ ] Manual browser check with Stripe test card succeeds.
+- [x] No Stripe objects, exceptions, or non-payment IDs leave the gateway module; tests use a fake gateway.
+- [x] Mixed gift card + card payment writes two Payment rows that add up to the order total.
+- [x] A declined card leaves the cart, gift card balance, and points untouched.
+- [x] A mismatched amount or a PaymentIntent for a different cart is rejected.
+- [x] A sold-out item or full slot discovered after the charge triggers an automatic refund and a clear message.
+- [x] A repeated return-URL hit for the same PaymentIntent does not place a second order (existing Payment with the same processor ID is a secondary check).
+- [x] Manual browser check with Stripe test card succeeds.
 
 ---
 

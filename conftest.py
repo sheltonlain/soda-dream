@@ -25,3 +25,11 @@ def employee(db):
 @pytest.fixture
 def admin_user(db):
     return AdminFactory()
+
+
+@pytest.fixture
+def fake_gateway(monkeypatch):
+    """Replace the payment gateway with an in-memory fake (see payments/tests/fake_gateway.py)."""
+    from payments.tests.fake_gateway import install
+
+    return install(monkeypatch)

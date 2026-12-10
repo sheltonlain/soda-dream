@@ -8,6 +8,7 @@ dependencies = [
     "django-tailwind-cli>=4.10.1",
     "pillow>=13.0.0",
     "python-dotenv>=1.2.4",
+    "stripe>=17.1.0",
 ]
 
 [dependency-groups]

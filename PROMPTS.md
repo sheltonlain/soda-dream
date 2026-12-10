@@ -28,6 +28,30 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 9: Stripe card payment
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md implement phase 9
+2. yes, go ahead
+3. yes, go ahead
+4. yes
+5. yes, go ahead
+6. yes
+7. yes, go ahead
+8. where do I get Stripe's test keys?
+9. I got this error when I tried to pay Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+10. I reset my seed. Can you provide me with the demo gift card number
+11. when I click pay on a sold out item, it does say it cannot process because an item is sold out. But it does not say which item which is confusing
+12. yes, manual check passed
+13. are the claude changes necessary?
+14. just add the first one and continue with the rest
+15. yes update PROMPTS as well and go on
+
+### Summary
+- **Outcome:** Added a processor-neutral Stripe gateway (`prepare_payment`, `get_payment`, `refund`) with a fake for tests, the Payment Element on checkout, a `/checkout/pay/` view, and `complete_card_payment`, which verifies the PaymentIntent (succeeded, this cart, right amount), places the order with gift card + card Payment rows, and refunds the card automatically if placement fails. The return URL places the order and redirects to the plain confirmation URL. TDD covered three behaviors: mixed payment placed once, refund after a failed re-check, and rejection of declined / wrong-cart / wrong-amount payments. 244 tests pass.
+- **Deviations:** Asked where to get Stripe test keys. Asked for the sold-out blocker to name the sold-out item(s); it now does, for both items and add-ins. Questioned whether the three proposed CLAUDE.md lines were needed; only the `complete_card_payment` line was added.
+- **Sideways:** The first real payment failed with a JSON parse error: stripe-python 17 objects aren't dicts, so `metadata.get()` crashed the Pay view with an HTML 500 page. The gateway tests had missed it because their stub used plain objects. Fixed with `.to_dict()`, switched the stub to real `stripe.PaymentIntent` objects (confirmed the old code fails them), and made the Pay button show a friendly message on non-JSON responses. A TDD red step first failed on a scaffolding error (stub returned None, then a carts-hidden manager) before reaching a real assertion failure.
+
 ## 2026-12-09 — Implemented phase 8: gift-card-only order placement
 
 ### Prompts

@@ -1,4 +1,4 @@
-{# Totals and the Pay button. Reloaded on the checkout-changed event. #}
+{# Totals and the place-order button. Reloaded on the checkout-changed event. #}
 {% if totals %}
   <dl class="text-sm space-y-1">
     <div class="flex justify-between"><dt>Subtotal</dt><dd>${{ totals.subtotal }}</dd></div>
@@ -44,9 +44,10 @@
       Card payments are unavailable right now. Use a gift card that covers the total to place your order.
     </div>
   {% else %}
-    <button class="btn btn-primary w-full" disabled data-testid="checkout-ready">
-      Pay ${{ amount_due }}
-    </button>
-    <p class="text-xs opacity-60 mt-1 text-center">Card payment is added in the next phase.</p>
+    {# The card form below reads this: it shows itself and sets the Pay button to this amount. #}
+    <div data-pay-state data-amount-cents="{{ amount_due_cents }}" data-amount-label="${{ amount_due }}"
+         data-testid="card-due">
+      <p class="text-sm text-center opacity-70">Pay the rest by card below.</p>
+    </div>
   {% endif %}
 </div>

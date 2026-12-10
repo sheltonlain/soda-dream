@@ -16,6 +16,14 @@ def validate_line_quantity(quantity):
         raise ValidationError(f"Quantity must be between 1 and {MAX_LINE_QUANTITY}.")
 
 
+def sold_out_message(names):
+    """'Root Beer Float is sold out. Remove or edit it to check out.' (or '… and …  are sold out … them …')."""
+    if len(names) == 1:
+        return f"{names[0]} is sold out. Remove or edit it to check out."
+    listed = ", ".join(names[:-1]) + f" and {names[-1]}"
+    return f"{listed} are sold out. Remove or edit them to check out."
+
+
 class PlacedOrderManager(models.Manager):
     """Staff-facing manager: hides carts (online carts and POS drafts)."""
 
@@ -53,6 +61,9 @@ class Order(models.Model):
         blank=True,
         related_name="+",
         help_text="The gift card chosen at checkout, while this is a cart.",
+    )
+    processor_payment_id = models.CharField(
+        max_length=255, blank=True, help_text="The card payment started at checkout, reused when Pay is clicked again."
     )
     # Totals snapshotted when the order is placed. Null while a cart.
     subtotal = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
@@ -120,6 +131,12 @@ class Order(models.Model):
         self.gift_card = gift_card
         self.save(update_fields=["gift_card", "updated_at"])
 
+    def set_processor_payment_id(self, processor_id):
+        """Remember the card payment started for this cart, so clicking Pay again updates it."""
+        self.ensure_cart()
+        self.processor_payment_id = processor_id
+        self.save(update_fields=["processor_payment_id", "updated_at"])
+
     def gift_card_amount(self, total, account):
         """How much of `total` the chosen gift card covers (0 if none is chosen or it can't be used)."""
         card = self.gift_card
@@ -164,19 +181,21 @@ class Order(models.Model):
         self.pickup_time = pickup_time
         self.save(update_fields=["pickup_time", "updated_at"])
 
-    def has_unavailable_lines(self):
-        """True if any line's item, size, or add-in can't be ordered right now."""
+    def unavailable_names(self):
+        """What in this cart can't be ordered right now, for messages: 'Root Beer Float', 'Vanilla (in Cream Soda)'."""
+        names = []
         lines = self.items.select_related("item_size__item__category", "item_size__size").prefetch_related(
             "add_ins__add_in"
         )
         for line in lines:
+            item = line.item_size.item
             try:
                 line.item_size.ensure_orderable()
             except ValidationError:
-                return True
-            if line.unavailable_add_ins():
-                return True
-        return False
+                names.append(item.name)
+                continue
+            names.extend(f"{a.add_in.name} (in {item.name})" for a in line.unavailable_add_ins())
+        return list(dict.fromkeys(names))  # the same item on two lines is named once
 
     def checkout_blocker(self, user, slots):
         """Why this cart can't be checked out yet, or None when it's ready. `slots` is available_slots()."""
@@ -184,8 +203,9 @@ class Order(models.Model):
             return "Verify your phone to check out."
         if not self.items.exists():
             return "Your cart is empty."
-        if self.has_unavailable_lines():
-            return "Remove or edit sold-out items to check out."
+        unavailable = self.unavailable_names()
+        if unavailable:
+            return sold_out_message(unavailable)
         if not slots:
             return "No pickup times are left today or tomorrow."
         if self.pickup_time is None:

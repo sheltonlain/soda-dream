@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -17,7 +18,7 @@ from payments.models import GiftCard
 
 from .forms import CartLineForm
 from .models import Order, OrderItem, StoreSettings
-from .services import PlacementError, place_online_order
+from .services import PlacementError, complete_card_payment, place_online_order
 from .slots import available_slots, is_open_now, local_now, next_opening
 
 VISIBLE_SLOTS = 16  # four rows of four per day; "Show more times" reveals the rest
@@ -224,6 +225,7 @@ def _summary_context(user, cart, slots, now):
         "gift_card_amount": gift_amount,
         "amount_due": totals.total - gift_amount if cart else None,
         "card_payments_available": gateway.is_configured(),
+        "amount_due_cents": int((totals.total - gift_amount) * 100) if cart else 0,
         "tax_percent": (settings_row.tax_rate * 100).normalize(),
         "blocker": cart.checkout_blocker(user, slots) if cart else "Your cart is empty.",
         "cart": cart,
@@ -243,6 +245,7 @@ def checkout(request):
     context.update(_pickup_context(cart, slots, now))
     context.update(_gift_card_context(request.user, cart))
     context.update(_summary_context(request.user, cart, slots, now))
+    context["stripe_publishable_key"] = gateway.publishable_key() if context["card_payments_available"] else ""
     return render(request, "orders/checkout.html", context)
 
 
@@ -364,14 +367,68 @@ def checkout_place(request):
         except PlacementError as e:
             messages.error(request, str(e))
             return redirect("orders:checkout")
-    return redirect(f"{reverse('orders:checkout_complete')}?order={order.pk}")
+    return redirect(_complete_url(order))
+
+
+def _complete_url(order):
+    return f"{reverse('orders:checkout_complete')}?order={order.pk}"
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_POST
+def checkout_pay(request):
+    """Start (or update) the card payment for what's left after the gift card. Answers JSON for the card form.
+
+    Re-checks the cart first. Returns {"client_secret", "return_url"} for the browser to confirm the payment,
+    {"redirect"} when this cart was already paid, or {"error"}.
+    """
+    now = local_now()
+    cart = Order.existing_cart(request.user)
+    if cart is None:
+        return JsonResponse({"error": "Your cart is empty."}, status=400)
+    blocker = cart.checkout_blocker(request.user, available_slots(now))
+    if blocker:
+        return JsonResponse({"error": blocker}, status=400)
+    if not gateway.is_configured():
+        return JsonResponse({"error": "Card payments are unavailable right now."}, status=400)
+    summary = _summary_context(request.user, cart, available_slots(now), now)
+    if summary["amount_due_cents"] <= 0:
+        return JsonResponse({"error": "Your gift card covers the total. Place your order instead."}, status=400)
+
+    result = gateway.prepare_payment(summary["amount_due_cents"], cart.pk, cart.processor_payment_id)
+    if result.status == gateway.ERROR:
+        return JsonResponse({"error": result.error}, status=502)
+    cart.set_processor_payment_id(result.processor_id)
+    if result.succeeded:  # paid earlier, but the browser never came back: place it now
+        try:
+            order = complete_card_payment(cart.pk, result.processor_id)
+        except PlacementError as e:
+            return JsonResponse({"error": str(e)}, status=409)
+        return JsonResponse({"redirect": _complete_url(order)})
+    return JsonResponse(
+        {"client_secret": result.client_secret, "return_url": request.build_absolute_uri(_complete_url(cart))}
+    )
 
 
 @role_required(*CUSTOMER_ROLES)
 @require_GET
 def checkout_complete(request):
-    """Order confirmation. Only shows the order, so refreshing never places it again."""
+    """Order confirmation, and the card payment's return URL.
+
+    Coming back from the card form, the URL carries the processor's payment id: the payment is checked on the
+    server and the order placed, then the page redirects to the plain confirmation URL. Showing the order never
+    places it again.
+    """
     order_id = request.GET.get("order", "")
+    processor_id = request.GET.get("payment_intent", "")
+    if processor_id:
+        order = get_object_or_404(Order.all_objects, pk=order_id if order_id.isdigit() else 0, placed_by=request.user)
+        try:
+            order = complete_card_payment(order.pk, processor_id)
+        except PlacementError as e:
+            messages.error(request, str(e))
+            return redirect("orders:checkout")
+        return redirect(_complete_url(order))
     order = get_object_or_404(
         Order.objects.select_related("rewards_account"),
         pk=order_id if order_id.isdigit() else 0,

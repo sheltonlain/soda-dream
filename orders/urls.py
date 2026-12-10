@@ -15,6 +15,7 @@ urlpatterns = [
     path("checkout/gift-card/", views.checkout_gift_card, name="checkout_gift_card"),
     path("checkout/gift-card/add/", views.checkout_gift_card_add, name="checkout_gift_card_add"),
     path("checkout/place/", views.checkout_place, name="checkout_place"),
+    path("checkout/pay/", views.checkout_pay, name="checkout_pay"),
     path("checkout/complete/", views.checkout_complete, name="checkout_complete"),
     path("staff/board/", views.staff_board, name="staff_board"),
 ]
