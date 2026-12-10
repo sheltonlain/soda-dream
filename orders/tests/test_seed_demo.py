@@ -2,7 +2,7 @@ import pytest
 from django.core.management import call_command
 
 from accounts.models import RewardsAccount, User
-from menu.models import MenuCategory, MenuItem, MenuItemSize
+from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize
 from menu.queries import menu_items
 from orders.models import Order
 
@@ -42,7 +42,8 @@ def test_seed_demo_creates_logins_and_a_walk_in_rewards_account(settings):
     assert walk_in.points_transactions.count() == 1
 
     cart = Order.existing_cart(customer)
-    assert cart.items.count() == 2
+    assert cart.items.count() == 3
+    assert cart.items.filter(add_ins__isnull=False).distinct().count() == 2
 
     call_command("seed_demo", reset=True)
     assert RewardsAccount.objects.count() == 2
@@ -55,3 +56,20 @@ def test_seed_demo_skips_logins_without_a_demo_password(settings):
     settings.DEMO_PASSWORD = ""
     call_command("seed_demo")
     assert not User.objects.filter(username="customer").exists()
+
+
+@pytest.mark.django_db
+def test_seed_demo_adds_add_ins_with_a_one_base_rule_for_build_your_own():
+    call_command("seed_demo")
+    call_command("seed_demo")
+    counts = (AddInCategory.objects.count(), AddIn.objects.count())
+
+    bases = AddInCategory.objects.get(name="Bases")
+    assert (bases.min_choices, bases.max_choices) == (1, 1)
+    byo = MenuItem.objects.get(name="Build Your Own Soda")
+    assert bases in byo.allowed_add_in_categories.all()
+    assert not MenuItem.objects.get(name="Cherry Limeade").allowed_add_in_categories.filter(name="Bases").exists()
+    assert AddIn.objects.filter(is_sold_out=True).exists()
+
+    call_command("seed_demo", reset=True)
+    assert (AddInCategory.objects.count(), AddIn.objects.count()) == counts

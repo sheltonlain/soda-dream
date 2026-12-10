@@ -1,7 +1,9 @@
 {# Size + quantity form. Returned alone for HTMX posts, with the result message and the navbar count. #}
 {% if added %}
   <div role="alert" class="alert alert-success mb-4" id="added-to-cart">
-    <span>Added {{ added.quantity }} × {{ item.name }} ({{ added.item_size.size.name }}).</span>
+    <span>
+      Added {{ added.quantity }} × {{ item.name }} ({{ added.item_size.size.name }}){% for a in added.add_ins.all %}{% if forloop.first %} with {% elif forloop.last %} and {% else %}, {% endif %}{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% endfor %}.
+    </span>
     <a href="{% url 'orders:cart' %}" class="btn btn-sm">View cart</a>
   </div>
   {% include "orders/_nav_cart.html" with oob=True %}
@@ -30,6 +32,8 @@
       </div>
       {% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
     </fieldset>
+
+    {% include "orders/_add_in_fields.html" %}
 
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Quantity</legend>

@@ -28,6 +28,34 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Implemented phase 5: add-ins and Build Your Own
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md implement phase 5
+2. yes
+3. yes
+4. yes
+5. go ahead
+6. yes
+7. go ahead
+8. go ahead
+9. Can we make the add-ins buttons + and - as well? Otherwise everything passes
+10. Yes
+11. IS this a necessary addition to CLAUDE? But yes go ahead with the rest
+
+### Summary
+- **Outcome:**
+  - **Models:** `AddInCategory` has `min_choices`, an optional `max_choices` (blank means unlimited), a DB check that max ≥ min, and the same check in `clean()`. `AddIn` has a flat price, sold-out and active flags, and a PROTECT link to its category. `MenuItem.allowed_add_in_categories` is a new M2M. `OrderItemAddIn` stores quantity, `unit_price` and `name` snapshots, and a `free_quantity` saved for phase 14. Migrations are `menu/0002` and `orders/0002`.
+  - **Shared rule:** `MenuItem.validate_add_ins({AddIn: qty})` checks that each add-in comes from an allowed, active category, that each category's min/max is respected (counted in units, so 2× Cola is two bases), that nothing is sold out or archived, and that no add-in exceeds 6 units. `Order.add_item`, `OrderItem.change` and quantity increases in `set_quantity` all call it.
+  - **Pricing:** line price = (size price + add-ins × their quantities) × line quantity.
+  - **Form:** `CartLineForm` builds a radio field for single-choice categories (Bases) and a quantity field per add-in for the rest. Sold-out add-ins keep their fields, so a forced post reaches the model rule.
+  - **Screens:** the item page and the inline cart editor share `orders/_add_in_fields.html`. Cart lines list add-ins as small text ("2× Vanilla +$1.00") and show a hint when an add-in has sold out.
+  - **Admin and seed:** admin covers add-in categories (with add-ins inline), add-ins, and a picker for allowed categories on menu items. `seed_demo` adds Bases (exactly one, only on Build Your Own), Flavors (Peach is sold out), Creams and Extras, plus allowed categories for each menu category and add-ins on the demo cart.
+  - **TDD:** the user approved three behaviors: (1) `validate_add_ins` rejects disallowed categories, min/max violations and sold-out add-ins; (2) line price includes add-ins; (3) editing a line re-checks its add-ins and keeps the old ones on error.
+  - **Result:** 120 tests pass and Ruff is clean. All six phase 5 criteria were ticked.
+- **Deviations:** After the manual check, the user asked for − / + buttons on add-in quantities. Claude added a stepper with a small delegated script in `base.html` that uses `stepUp`/`stepDown`, so it also works in HTMX-swapped editors and stays within 0–6. The user asked whether the proposed CLAUDE.md line about `validate_add_ins` was necessary. Claude said it wasn't, because the existing "rules are model methods" guidance already covers it, so nothing was added.
+- **Sideways:** One view test first checked a checked radio by matching the template's exact whitespace. Claude replaced that with a regex. Ruff then flagged two long lines, and `ruff format` fixed them.
+
 ## 2026-12-08 — Implemented phase 4: cart with sizes
 
 ### Prompts

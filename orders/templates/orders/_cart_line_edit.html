@@ -13,6 +13,7 @@
     {% endfor %}
   </div>
   {% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+  {% include "orders/_add_in_fields.html" %}
   <label class="flex items-center gap-2 text-sm">
     Quantity
     <input type="number" name="quantity" value="{{ form.quantity.value }}" min="1" max="20" class="input input-sm w-24" required>

@@ -3,11 +3,26 @@
   <div class="flex-1 min-w-40">
     <a href="{% url 'menu:item' item.slug %}" class="font-semibold link link-hover">{{ item.name }}</a>
     {% if not item.is_orderable %}<span class="badge badge-error badge-sm ml-1">Sold out</span>{% endif %}
-    <div class="text-sm opacity-70">{{ line.item_size.size.name }} · ${{ line.price_each }} each</div>
+    <div class="text-sm opacity-70">{{ line.item_size.size.name }} · ${{ line.base_price }}</div>
+    {% if line.add_ins.all %}
+      <ul class="text-xs opacity-70 mt-0.5" data-testid="line-add-ins">
+        {% for a in line.add_ins.all %}
+          <li class="{% if not a.add_in.is_orderable %}text-error{% endif %}">
+            {% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} +${{ a.total }}{% endif %}
+            {% if not a.add_in.is_orderable %}(sold out){% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% if line.quantity > 1 %}<div class="text-xs opacity-70">${{ line.price_each }} each</div>{% endif %}
     {% if not item.is_orderable %}
       <p class="text-sm text-error mt-1" data-testid="unavailable-hint">
         {% if item.is_available %}Sold out today.{% else %}No longer on the menu.{% endif %}
         Remove it to check out.
+      </p>
+    {% elif line.unavailable_add_ins %}
+      <p class="text-sm text-error mt-1" data-testid="unavailable-hint">
+        An add-in is sold out today. Edit this line to check out.
       </p>
     {% endif %}
   </div>

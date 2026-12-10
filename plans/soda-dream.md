@@ -122,12 +122,12 @@ AddInCategory (with min/max choices) and AddIn (flat price, sold-out flag). Each
 
 ### Acceptance criteria
 
-- [ ] Server-side validation rejects add-ins from categories the item doesn't allow, violations of a category's min/max, and sold-out add-ins.
-- [ ] Build Your Own with zero or two bases is rejected; with one base and any flavors it's accepted.
-- [ ] Line price = (size price + add-in prices × quantities) × line quantity, tested.
-- [ ] Editing a cart line re-validates its add-ins.
-- [ ] Add-ins appear as small text with quantity and price under each cart line.
-- [ ] `seed_demo` adds add-in categories (including Bases) and add-ins.
+- [x] Server-side validation rejects add-ins from categories the item doesn't allow, violations of a category's min/max, and sold-out add-ins.
+- [x] Build Your Own with zero or two bases is rejected; with one base and any flavors it's accepted.
+- [x] Line price = (size price + add-in prices × quantities) × line quantity, tested.
+- [x] Editing a cart line re-validates its add-ins.
+- [x] Add-ins appear as small text with quantity and price under each cart line.
+- [x] `seed_demo` adds add-in categories (including Bases) and add-ins.
 
 ---
 

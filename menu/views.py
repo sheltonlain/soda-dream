@@ -46,7 +46,9 @@ def menu_item(request, slug):
         form = CartLineForm(item, request.POST)
         if form.is_valid():
             try:
-                added = Order.cart_for(request.user).add_item(form.cleaned_data["size"], form.cleaned_data["quantity"])
+                added = Order.cart_for(request.user).add_item(
+                    form.cleaned_data["size"], form.cleaned_data["quantity"], form.add_ins()
+                )
             except ValidationError as e:
                 form.add_error(None, e)
         if added and not request.htmx:

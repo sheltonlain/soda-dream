@@ -1,0 +1,56 @@
+{# Add-in pickers for CartLineForm, one fieldset per category. Labels wrap inputs so several editors can share a page. #}
+{% for error in form.add_in_errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+{% for group in form.add_in_groups %}
+  {% with category=group.category %}
+  <fieldset class="fieldset" data-testid="add-in-group">
+    <legend class="fieldset-legend">
+      {{ category.name }}
+      <span class="font-normal opacity-60">
+        {% if category.min_choices and category.max_choices == category.min_choices %}· pick {{ category.min_choices }}
+        {% elif category.max_choices %}· up to {{ category.max_choices }}
+        {% else %}· optional{% endif %}
+      </span>
+    </legend>
+    <div class="flex flex-wrap gap-2">
+      {% if group.single %}
+        {% if not category.min_choices %}
+          <label class="btn btn-sm has-[:checked]:btn-primary">
+            <input type="radio" name="{{ group.field.html_name }}" value="" class="radio radio-xs"
+                   {% if not group.field.value %}checked{% endif %}> <span>None</span>
+          </label>
+        {% endif %}
+        {% for option in group.options %}
+          {% with a=option.add_in %}
+          <label class="btn btn-sm has-[:checked]:btn-primary {% if a.is_sold_out %}btn-disabled opacity-50{% endif %}">
+            <input type="radio" name="{{ group.field.html_name }}" value="{{ a.pk }}" class="radio radio-xs"
+                   {% if option.checked %}checked{% endif %} {% if a.is_sold_out %}disabled{% endif %}
+                   {% if category.min_choices %}required{% endif %}>
+            <span>{{ a.name }}{% if a.price %} +${{ a.price }}{% endif %}</span>
+            {% if a.is_sold_out %}<span class="badge badge-error badge-xs">Sold out</span>{% endif %}
+          </label>
+          {% endwith %}
+        {% endfor %}
+      {% else %}
+        {% for option in group.options %}
+          {% with a=option.add_in %}
+          <div class="flex items-center gap-2 rounded-box border border-base-300 px-2 py-1 text-sm {% if a.is_sold_out %}opacity-50{% endif %}">
+            <span>{{ a.name }}{% if a.price %} <span class="opacity-60">+${{ a.price }}</span>{% endif %}</span>
+            {% if a.is_sold_out %}
+              <span class="badge badge-error badge-xs">Sold out</span>
+            {% else %}
+              <span class="join" data-stepper>
+                <button type="button" class="join-item btn btn-xs" data-step="down" aria-label="One less {{ a.name }}">−</button>
+                <input type="number" name="{{ option.field.html_name }}" value="{{ option.field.value|default:0 }}"
+                       min="0" max="6" class="join-item input input-xs w-10 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                       aria-label="{{ a.name }} quantity">
+                <button type="button" class="join-item btn btn-xs" data-step="up" aria-label="One more {{ a.name }}">+</button>
+              </span>
+            {% endif %}
+          </div>
+          {% endwith %}
+        {% endfor %}
+      {% endif %}
+    </div>
+  </fieldset>
+  {% endwith %}
+{% endfor %}

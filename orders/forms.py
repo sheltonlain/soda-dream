@@ -1,5 +1,7 @@
 from django import forms
+from django.db.models import Prefetch
 
+from menu.models import MAX_ADD_IN_UNITS, AddIn
 from orders.models import MAX_LINE_QUANTITY
 
 
@@ -9,18 +11,77 @@ class SizeChoiceField(forms.ModelChoiceField):
 
 
 class CartLineForm(forms.Form):
-    """Size and quantity for one menu item. Used to add a line and to edit one.
+    """Size, quantity, and add-ins for one menu item. Used to add a line and to edit one.
 
-    The form only offers the item's active sizes; Order.add_item / OrderItem.change
-    still re-check on the server that the item can be ordered.
+    Add-in fields come from the item's allowed categories: a category with at most one choice
+    (Bases) is one radio field `cat_<pk>`; other categories get a quantity field `addin_<pk>` per
+    add-in. Sold-out add-ins keep their fields (shown disabled) so a forced submission reaches the
+    model's validate_add_ins and gets a clear error. Order.add_item / OrderItem.change re-check
+    everything on the server.
     """
 
     size = SizeChoiceField(queryset=None, widget=forms.RadioSelect(attrs={"class": "radio radio-xs"}), empty_label=None)
     quantity = forms.IntegerField(min_value=1, max_value=MAX_LINE_QUANTITY, initial=1)
 
-    def __init__(self, item, *args, **kwargs):
+    def __init__(self, item, *args, add_ins=None, **kwargs):
         super().__init__(*args, **kwargs)
         sizes = item.item_sizes.filter(size__is_active=True).select_related("size", "item__category")
         self.fields["size"].queryset = sizes
         if "size" not in self.initial and sizes:
             self.initial["size"] = sizes[0].pk
+
+        add_ins = add_ins or {}
+        self.categories = list(
+            item.add_in_categories().prefetch_related(
+                Prefetch("add_ins", queryset=AddIn.objects.filter(is_active=True), to_attr="active_add_ins")
+            )
+        )
+        for category in self.categories:
+            if category.is_single_choice:
+                name = f"cat_{category.pk}"
+                choices = [(a.pk, a.name) for a in category.active_add_ins]
+                if not category.min_choices:
+                    choices.insert(0, ("", "None"))
+                self.fields[name] = forms.TypedChoiceField(
+                    choices=choices, coerce=int, required=bool(category.min_choices), empty_value=None
+                )
+                picked = next((a.pk for a in category.active_add_ins if a in add_ins), "")
+                self.initial[name] = picked
+            else:
+                for add_in in category.active_add_ins:
+                    name = f"addin_{add_in.pk}"
+                    self.fields[name] = forms.IntegerField(min_value=0, max_value=MAX_ADD_IN_UNITS, required=False)
+                    self.initial[name] = add_ins.get(add_in, 0)
+
+    def add_ins(self):
+        """The picked add-ins as {AddIn: quantity}. Call after is_valid()."""
+        picks = {}
+        for category in self.categories:
+            by_pk = {a.pk: a for a in category.active_add_ins}
+            if category.is_single_choice:
+                pk = self.cleaned_data.get(f"cat_{category.pk}")
+                if pk:
+                    picks[by_pk[pk]] = 1
+            else:
+                for add_in in category.active_add_ins:
+                    qty = self.cleaned_data.get(f"addin_{add_in.pk}") or 0
+                    if qty:
+                        picks[add_in] = qty
+        return picks
+
+    def add_in_groups(self):
+        """Rows for the template: each category with its add-ins and their current (bound or initial) values."""
+        groups = []
+        for category in self.categories:
+            if category.is_single_choice:
+                field = self[f"cat_{category.pk}"]
+                value = str(field.value() or "")
+                options = [{"add_in": a, "checked": str(a.pk) == value} for a in category.active_add_ins]
+                groups.append({"category": category, "field": field, "options": options, "single": True})
+            else:
+                options = [{"add_in": a, "field": self[f"addin_{a.pk}"]} for a in category.active_add_ins]
+                groups.append({"category": category, "options": options, "single": False})
+        return groups
+
+    def add_in_errors(self):
+        return [e for name, errs in self.errors.items() if name.startswith(("cat_", "addin_")) for e in errs]

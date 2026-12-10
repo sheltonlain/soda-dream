@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import factory
 
-from menu.models import MenuCategory, MenuItem, MenuItemSize, Size
+from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, Size
 
 
 class MenuCategoryFactory(factory.django.DjangoModelFactory):
@@ -49,3 +49,22 @@ def make_item(prices=(Decimal("3.00"),), **kwargs):
     for i, price in enumerate(prices):
         MenuItemSizeFactory(item=item, size=SizeFactory(name=f"S{i}", display_order=i), price=Decimal(price))
     return item
+
+
+class AddInCategoryFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = AddInCategory
+        django_get_or_create = ("name",)
+
+    name = factory.Sequence(lambda n: f"Add-in group {n}")
+    display_order = factory.Sequence(lambda n: n)
+
+
+class AddInFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = AddIn
+        django_get_or_create = ("category", "name")
+
+    category = factory.SubFactory(AddInCategoryFactory)
+    name = factory.Sequence(lambda n: f"Add-in {n}")
+    price = Decimal("0.50")

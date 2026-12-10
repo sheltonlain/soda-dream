@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.text import slugify
@@ -30,6 +32,67 @@ class Size(models.Model):
         return self.name
 
 
+MAX_ADD_IN_UNITS = 6  # most units of one add-in on a drink (for example 6 pumps of vanilla)
+
+
+class AddInCategory(models.Model):
+    """A group of add-ins (Bases, Flavors, ...) with how many units an item may take from it."""
+
+    name = models.CharField(max_length=60, unique=True)
+    display_order = models.PositiveIntegerField(default=0)
+    min_choices = models.PositiveSmallIntegerField(default=0, help_text="Units required (Bases = 1).")
+    max_choices = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text="Most units allowed. Leave blank for no limit."
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+        verbose_name_plural = "add-in categories"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(max_choices__isnull=True) | models.Q(max_choices__gte=models.F("min_choices")),
+                name="add_in_category_max_gte_min",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        if self.max_choices is not None and self.max_choices < self.min_choices:
+            raise ValidationError({"max_choices": "Maximum can't be less than the minimum."})
+
+    @property
+    def is_single_choice(self):
+        return self.max_choices == 1
+
+
+class AddIn(models.Model):
+    """An extra for a drink (a base soda, a flavor pump, a cream). One flat price across sizes."""
+
+    category = models.ForeignKey(AddInCategory, on_delete=models.PROTECT, related_name="add_ins")
+    name = models.CharField(max_length=60)
+    price = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0.00"))
+    display_order = models.PositiveIntegerField(default=0)
+    is_sold_out = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True, help_text="Uncheck to archive the add-in.")
+
+    class Meta:
+        ordering = ["category__display_order", "display_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["category", "name"], name="unique_add_in_name_per_category"),
+            models.CheckConstraint(condition=models.Q(price__gte=0), name="add_in_price_not_negative"),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.category})"
+
+    @property
+    def is_orderable(self):
+        return self.is_active and self.category.is_active and not self.is_sold_out
+
+
 class MenuItem(models.Model):
     category = models.ForeignKey(MenuCategory, on_delete=models.PROTECT, related_name="items")
     name = models.CharField(max_length=80)
@@ -41,6 +104,9 @@ class MenuItem(models.Model):
     is_active = models.BooleanField(default=True, help_text="Uncheck to archive the item.")
     is_popular = models.BooleanField(default=False)
     sizes = models.ManyToManyField(Size, through="MenuItemSize", related_name="menu_items")
+    allowed_add_in_categories = models.ManyToManyField(
+        AddInCategory, blank=True, related_name="menu_items", help_text="Add-in groups customers can pick from."
+    )
 
     class Meta:
         ordering = ["category__display_order", "display_order", "name"]
@@ -62,6 +128,38 @@ class MenuItem(models.Model):
     @property
     def is_orderable(self):
         return self.is_available and not self.is_sold_out
+
+    def add_in_categories(self):
+        """The active add-in categories this item allows, in display order."""
+        return self.allowed_add_in_categories.filter(is_active=True)
+
+    def validate_add_ins(self, add_ins):
+        """Raise ValidationError unless {AddIn: quantity} is a valid set of add-ins for this item.
+
+        Only add-ins from the item's allowed (active) categories, each category's min/max respected
+        (counting units, so 2× Cola is two bases), and nothing sold out or archived.
+        """
+        errors = []
+        allowed = list(self.add_in_categories())
+        allowed_ids = {c.pk for c in allowed}
+        units = dict.fromkeys(allowed_ids, 0)
+        for add_in, quantity in add_ins.items():
+            if not 1 <= quantity <= MAX_ADD_IN_UNITS:
+                errors.append(f"{add_in.name}: pick between 1 and {MAX_ADD_IN_UNITS}.")
+            elif add_in.category_id not in allowed_ids:
+                errors.append(f"{add_in.name} can't be added to {self.name}.")
+            elif not add_in.is_orderable:
+                errors.append(f"Sorry, {add_in.name} is sold out today.")
+            else:
+                units[add_in.category_id] += quantity
+        for category in allowed:
+            count = units[category.pk]
+            if count < category.min_choices:
+                errors.append(f"Pick {category.min_choices} from {category.name}.")
+            elif category.max_choices is not None and count > category.max_choices:
+                errors.append(f"Pick at most {category.max_choices} from {category.name}.")
+        if errors:
+            raise ValidationError(errors)
 
     def _unique_slug(self):
         base = slugify(self.name)[:80] or "item"

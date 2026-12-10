@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Order, OrderItem
+from .models import Order, OrderItem, OrderItemAddIn
 
 
 class OrderItemInline(admin.TabularInline):
@@ -18,3 +18,11 @@ class OrderAdmin(admin.ModelAdmin):
     search_fields = ("placed_by__username", "placed_by__email")
     raw_id_fields = ("placed_by",)
     inlines = [OrderItemInline]
+
+
+@admin.register(OrderItemAddIn)
+class OrderItemAddInAdmin(admin.ModelAdmin):
+    """Read-mostly view of add-ins on order lines, for debugging."""
+
+    list_display = ("order_item", "add_in", "quantity", "unit_price", "free_quantity")
+    raw_id_fields = ("order_item", "add_in")

@@ -4,9 +4,9 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
-from menu.tests.factories import make_item
+from menu.tests.factories import AddInCategoryFactory, AddInFactory, make_item
 from orders.models import Order
-from orders.tests.factories import CartFactory, OrderItemFactory
+from orders.tests.factories import CartFactory, OrderItemAddInFactory, OrderItemFactory
 
 
 @pytest.mark.django_db
@@ -27,6 +27,20 @@ def test_line_total_is_size_price_times_quantity_and_subtotal_adds_lines():
 
     assert two_small.line_total() == Decimal("6.50")
     assert cart.calculate_subtotal() == Decimal("11.15")
+
+
+@pytest.mark.django_db
+def test_line_price_adds_add_ins_times_their_quantity_then_times_line_quantity():
+    medium = make_item(prices=["4.00"]).item_sizes.get()
+    cart = CartFactory()
+    line = OrderItemFactory(order=cart, item_size=medium, quantity=2)
+    OrderItemAddInFactory(order_item=line, add_in=AddInFactory(name="Vanilla", price="0.50"), quantity=2)
+    OrderItemAddInFactory(order_item=line, add_in=AddInFactory(name="Coconut Cream", price="0.75"), quantity=1)
+    OrderItemFactory(order=cart, item_size=medium, quantity=1)  # plain line, no add-ins
+
+    assert line.price_each() == Decimal("5.75")  # 4.00 + 2 × 0.50 + 0.75
+    assert line.line_total() == Decimal("11.50")
+    assert cart.calculate_subtotal() == Decimal("15.50")
 
 
 def _sold_out(item_size):
@@ -136,3 +150,39 @@ def test_snapshotted_unit_price_wins_over_current_price():
     line.item_size.save()
 
     assert line.line_total() == Decimal("5.00")
+
+
+@pytest.fixture
+def byo_line(customer):
+    """A Build Your Own cart line: Cola base + 2× Vanilla."""
+    bases = AddInCategoryFactory(name="Bases", min_choices=1, max_choices=1)
+    flavors = AddInCategoryFactory(name="Flavors")
+    item = make_item(name="Build Your Own Soda")
+    item.allowed_add_in_categories.set([bases, flavors])
+    picks = {
+        "cola": AddInFactory(category=bases, name="Cola"),
+        "vanilla": AddInFactory(category=flavors, name="Vanilla"),
+    }
+    picks["root_beer"] = AddInFactory(category=bases, name="Root Beer")
+    line = Order.cart_for(customer).add_item(item.item_sizes.get(), 1, {picks["cola"]: 1, picks["vanilla"]: 2})
+    return line, picks
+
+
+@pytest.mark.django_db
+def test_editing_a_line_rechecks_add_ins_and_keeps_the_old_ones_on_error(byo_line):
+    line, picks = byo_line
+    before = line.add_in_quantities()
+
+    with pytest.raises(ValidationError):  # two bases
+        line.change(line.item_size, 1, {picks["cola"]: 1, picks["root_beer"]: 1})
+
+    picks["vanilla"].is_sold_out = True
+    picks["vanilla"].save()
+    with pytest.raises(ValidationError):  # still asks for the now sold-out flavor
+        line.change(line.item_size, 1, {picks["cola"]: 1, picks["vanilla"]: 2})
+
+    line.refresh_from_db()
+    assert line.add_in_quantities() == before
+
+    line.change(line.item_size, 1, {picks["root_beer"]: 1})  # valid: swap the base, drop the flavor
+    assert line.add_in_quantities() == {picks["root_beer"]: 1}

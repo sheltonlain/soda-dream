@@ -56,5 +56,16 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
+  <script>
+    // − / + steppers: a button with data-step="up" or "down" nudges the number input in its [data-stepper].
+    // Delegated on document so it also works on HTMX-swapped forms.
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-step]");
+      if (!button) return;
+      const input = button.closest("[data-stepper]").querySelector("input[type=number]");
+      button.dataset.step === "up" ? input.stepUp() : input.stepDown();
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  </script>
 </body>
 </html>

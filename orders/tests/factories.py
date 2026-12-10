@@ -1,8 +1,8 @@
 import factory
 
 from accounts.tests.factories import UserFactory
-from menu.tests.factories import MenuItemSizeFactory
-from orders.models import Order, OrderItem
+from menu.tests.factories import AddInFactory, MenuItemSizeFactory
+from orders.models import Order, OrderItem, OrderItemAddIn
 
 
 class CartFactory(factory.django.DjangoModelFactory):
@@ -19,4 +19,13 @@ class OrderItemFactory(factory.django.DjangoModelFactory):
 
     order = factory.SubFactory(CartFactory)
     item_size = factory.SubFactory(MenuItemSizeFactory)
+    quantity = 1
+
+
+class OrderItemAddInFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = OrderItemAddIn
+
+    order_item = factory.SubFactory(OrderItemFactory)
+    add_in = factory.SubFactory(AddInFactory)
     quantity = 1

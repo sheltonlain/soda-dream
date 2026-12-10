@@ -19,7 +19,13 @@ def staff_board(request):
 
 def _cart_context(user, error=None):
     cart = Order.existing_cart(user)
-    lines = cart.items.select_related("item_size__item__category", "item_size__size") if cart else []
+    lines = (
+        cart.items.select_related("item_size__item__category", "item_size__size").prefetch_related(
+            "add_ins__add_in__category"
+        )
+        if cart
+        else []
+    )
     return {
         "cart": cart,
         "lines": lines,
@@ -88,13 +94,17 @@ def cart_line_edit(request, pk):
         form = CartLineForm(item, request.POST)
         if form.is_valid():
             try:
-                line.change(form.cleaned_data["size"], form.cleaned_data["quantity"])
+                line.change(form.cleaned_data["size"], form.cleaned_data["quantity"], form.add_ins())
             except ValidationError as e:
                 form.add_error(None, e)
             else:
                 return _render_cart(request)
     else:
-        form = CartLineForm(item, initial={"size": line.item_size_id, "quantity": line.quantity})
+        form = CartLineForm(
+            item,
+            initial={"size": line.item_size_id, "quantity": line.quantity},
+            add_ins=line.add_in_quantities(),
+        )
     context = {"line": line, "item": item, "form": form}
     if not request.htmx:
         return render(request, "orders/cart_line_edit.html", {**context, "full_page": True})

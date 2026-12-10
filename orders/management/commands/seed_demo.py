@@ -8,8 +8,15 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import PointsTransaction, RewardsAccount, User
-from menu.models import MenuCategory, MenuItem, MenuItemSize, Size
-from menu.tests.factories import MenuCategoryFactory, MenuItemFactory, MenuItemSizeFactory, SizeFactory
+from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, Size
+from menu.tests.factories import (
+    AddInCategoryFactory,
+    AddInFactory,
+    MenuCategoryFactory,
+    MenuItemFactory,
+    MenuItemSizeFactory,
+    SizeFactory,
+)
 from orders.models import Order
 
 DRINK_SIZES = ["Small", "Medium", "Large"]
@@ -27,8 +34,53 @@ DEMO_CUSTOMER_POINTS = 25
 WALK_IN_PHONE = "8065550199"
 WALK_IN_POINTS = 60
 
-# The demo customer starts with this in their cart: (item, size, quantity).
-DEMO_CART = [("Cherry Limeade", "Medium", 2), ("Sugar Cookie", "Regular", 1)]
+# The demo customer starts with this in their cart: (item, size, quantity, {add-in: quantity}).
+DEMO_CART = [
+    ("Cherry Limeade", "Medium", 2, {"Vanilla": 2}),
+    ("Build Your Own Soda", "Large", 1, {"Cola": 1, "Coconut": 1, "Lime": 1, "Coconut Cream": 1}),
+    ("Sugar Cookie", "Regular", 1, {}),
+]
+
+# (category, min choices, max choices or None, [(add-in, price, sold out)]). Bases: exactly one, on Build Your Own.
+ADD_INS = [
+    (
+        "Bases",
+        1,
+        1,
+        [
+            ("Cola", "0.00", False),
+            ("Lemon-Lime", "0.00", False),
+            ("Root Beer", "0.00", False),
+            ("Cream Soda", "0.00", False),
+            ("Sparkling Water", "0.00", False),
+        ],
+    ),
+    (
+        "Flavors",
+        0,
+        None,
+        [
+            ("Vanilla", "0.50", False),
+            ("Coconut", "0.50", False),
+            ("Strawberry", "0.50", False),
+            ("Cherry", "0.50", False),
+            ("Lime", "0.50", False),
+            ("Blue Raspberry", "0.50", False),
+            ("Mango", "0.50", False),
+            ("Peach", "0.50", True),
+        ],
+    ),
+    ("Creams", 0, None, [("Coconut Cream", "0.75", False), ("Vanilla Cream", "0.75", False)]),
+    ("Extras", 0, None, [("Fresh Lime Wedge", "0.25", False), ("Gummy Bears", "0.60", False)]),
+]
+
+# Which add-in categories each menu category allows. Treats take none.
+ALLOWED_ADD_INS = {
+    "Signature Sodas": ["Flavors", "Creams", "Extras"],
+    "Floats & Shakes": ["Flavors"],
+    "Energy & Refreshers": ["Flavors", "Extras"],
+    "Build Your Own": ["Bases", "Flavors", "Creams", "Extras"],
+}
 
 # (category, [(name, description, prices by size, sold out, popular)]). Drinks list Small/Medium/Large prices;
 # food has a single "Regular" price.
@@ -114,7 +166,7 @@ MENU = [
 
 
 class Command(BaseCommand):
-    help = "Seed a demo shop: menu, demo logins, and rewards accounts (including a walk-in-only one)."
+    help = "Seed a demo shop: menu with add-ins, demo logins, and rewards accounts (including a walk-in-only one)."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete the demo data before seeding.")
@@ -129,12 +181,16 @@ class Command(BaseCommand):
             User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()
             self.stdout.write("Cleared demo logins and rewards accounts.")
             MenuItem.objects.all().delete()  # cascades to item sizes
+            AddIn.objects.all().delete()
+            AddInCategory.objects.all().delete()
             Size.objects.all().delete()
             MenuCategory.objects.all().delete()
             self.stdout.write("Cleared menu data.")
 
         self.seed_menu()
-        self.stdout.write(self.style.SUCCESS(f"Seeded {MenuItem.objects.count()} menu items."))
+        self.stdout.write(
+            self.style.SUCCESS(f"Seeded {MenuItem.objects.count()} menu items and {AddIn.objects.count()} add-ins.")
+        )
         self.seed_users()
         self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
         self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
@@ -171,8 +227,9 @@ class Command(BaseCommand):
         cart, created = Order.all_objects.get_or_create(placed_by=user, status=Order.Status.CART)
         if not created:
             return
-        for item_name, size_name, quantity in DEMO_CART:
-            cart.add_item(MenuItemSize.objects.get(item__name=item_name, size__name=size_name), quantity)
+        for item_name, size_name, quantity, add_in_names in DEMO_CART:
+            add_ins = {AddIn.objects.get(name=name): qty for name, qty in add_in_names.items()}
+            cart.add_item(MenuItemSize.objects.get(item__name=item_name, size__name=size_name), quantity, add_ins)
 
     def seed_rewards_account(self, phone, points):
         """Create a rewards account with starting points (written through the ledger) once."""
@@ -181,7 +238,22 @@ class Command(BaseCommand):
             account.add_points(points, PointsTransaction.Kind.ADJUST)
         return account
 
+    def seed_add_ins(self):
+        """Add-in categories and add-ins, keyed by category name."""
+        categories = {}
+        for cat_order, (cat_name, min_choices, max_choices, add_ins) in enumerate(ADD_INS):
+            category = AddInCategoryFactory(
+                name=cat_name, display_order=cat_order, min_choices=min_choices, max_choices=max_choices
+            )
+            categories[cat_name] = category
+            for order, (name, price, sold_out) in enumerate(add_ins):
+                AddInFactory(
+                    category=category, name=name, price=Decimal(price), display_order=order, is_sold_out=sold_out
+                )
+        return categories
+
     def seed_menu(self):
+        add_in_categories = self.seed_add_ins()
         sizes = {name: SizeFactory(name=name, display_order=i) for i, name in enumerate(DRINK_SIZES)}
         sizes["Regular"] = SizeFactory(name="Regular", display_order=len(DRINK_SIZES))
 
@@ -195,6 +267,9 @@ class Command(BaseCommand):
                     display_order=item_order,
                     is_sold_out=sold_out,
                     is_popular=popular,
+                )
+                item.allowed_add_in_categories.set(
+                    [add_in_categories[name] for name in ALLOWED_ADD_INS.get(cat_name, [])]
                 )
                 size_names = DRINK_SIZES if len(prices) == len(DRINK_SIZES) else ["Regular"]
                 for size_name, price in zip(size_names, prices, strict=True):
