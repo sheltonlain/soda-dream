@@ -28,6 +28,42 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 14: redeeming rewards online
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 14
+2. yes, go ahead with all three
+3. yes, make it pass
+4. yes, move on to free add-ins
+5. yes, make it pass
+6. yes
+7. yes, make it pass
+8. yes, build the rest of the phase
+9. manual checks pass, verify the acceptance criteria
+10. are these updates to claude necessary? but yes to prompts
+
+### Summary
+- **Outcome:** `OrderItem` gained `reward_item` and `points_spent` (migration 0007). `RewardItem.is_eligible_for`
+  checks active, category, and size. `OrderItem.assign_free_add_ins` makes the cheapest add-in units free up to
+  the reward's limit, counting each pump and skipping required categories (Bases); `OrderItem.discount` is the
+  base price plus free add-ins, and `Order.calculate_discount` sums it so tax is on what's left.
+  `apply_reward` checks ownership (PermissionDenied), eligibility, and affordability (counting points already
+  applied), and splits a multi-unit line so a reward line is always quantity 1; `remove_reward` undoes it, and
+  editing a line re-checks the reward (removed with a warning if it no longer fits). `place_online_order` locks
+  the rewards account, re-checks eligibility and balance, and writes the redeem rows in the placing
+  transaction, so a declined card or failed re-check costs no points; checkout is also blocked when points ran
+  short after applying. Checkout gained a Rewards section (HTMX, reloads cart and totals); cart, receipt, and
+  staff drawer show the reward and "(free)" add-ins. TDD covered eligibility, free add-ins, and points spent at
+  placement, all approved as proposed. 320 tests pass. No seed change: existing reward items and points cover
+  the demo.
+- **Deviations:** Approved the TDD list and the "Bases = required category" rule as proposed. Asked whether the
+  two proposed CLAUDE.md lines were necessary; Claude recommended dropping the free add-in line (it's in the
+  method's docstring) and keeping only the "rewards only through apply_reward, points spent at placement" rule.
+- **Sideways:** One scripted edit failed because Python on Windows read the UTF-8 file as cp1252 and the `×`
+  in a match string didn't match; nothing was written, earlier edits were checked for mangled characters (none),
+  and the script was re-run with `PYTHONUTF8=1`. The first draft of the free add-in test had a garbled
+  assertion, rewritten before RED was shown. Ruff caught one over-long docstring line.
+
 ## 2026-12-10 — Implemented phase 13: earning points and the Rewards page
 
 ### Prompts

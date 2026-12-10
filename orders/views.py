@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django_htmx.http import reswap, retarget, trigger_client_event
 
 from accounts.permissions import CUSTOMER_ROLES, STAFF_ROLES, role_required
+from menu.models import RewardItem
 from payments import gateway
 from payments.models import GiftCard
 
@@ -28,6 +29,8 @@ VISIBLE_SLOTS = 16  # four rows of four per day; "Show more times" reveals the r
 
 # Sent with every response that changes the cart or a checkout choice; the checkout summary reloads on it.
 CHECKOUT_CHANGED = "checkout-changed"
+# Sent when a reward is applied or removed; the checkout's cart and summary reload on it.
+REWARDS_CHANGED = "rewards-changed"
 
 
 def _on_checkout_page(request):
@@ -36,10 +39,10 @@ def _on_checkout_page(request):
     return bool(current) and current.startswith(reverse("orders:checkout"))
 
 
-def _cart_context(user, error=None, on_checkout=False):
+def _cart_context(user, error=None, on_checkout=False, notice=None):
     cart = Order.existing_cart(user)
     lines = (
-        cart.items.select_related("item_size__item__category", "item_size__size").prefetch_related(
+        cart.items.select_related("item_size__item__category", "item_size__size", "reward_item").prefetch_related(
             "add_ins__add_in__category"
         )
         if cart
@@ -50,17 +53,21 @@ def _cart_context(user, error=None, on_checkout=False):
         "lines": lines,
         "subtotal": cart.calculate_subtotal() if cart else None,
         "error": error,
+        "notice": notice,
         "on_checkout": on_checkout,
     }
 
 
-def _render_cart(request, error=None):
+def _render_cart(request, error=None, notice=None):
     """The cart partial for HTMX requests, else back to the full cart page."""
     if not request.htmx:
         if error:
             messages.error(request, error)
+        if notice:
+            messages.warning(request, notice)
         return redirect("orders:cart")
-    response = render(request, "orders/_cart.html", _cart_context(request.user, error, _on_checkout_page(request)))
+    context = _cart_context(request.user, error, _on_checkout_page(request), notice)
+    response = render(request, "orders/_cart.html", context)
     return trigger_client_event(response, CHECKOUT_CHANGED)
 
 
@@ -82,7 +89,8 @@ def _error_text(e):
 @role_required(*CUSTOMER_ROLES)
 def cart(request):
     partial = request.htmx and not request.htmx.history_restore_request
-    response = render(request, "orders/_cart.html" if partial else "orders/cart.html", _cart_context(request.user))
+    context = _cart_context(request.user, on_checkout=bool(partial) and _on_checkout_page(request))
+    response = render(request, "orders/_cart.html" if partial else "orders/cart.html", context)
     patch_vary_headers(response, ["HX-Request"])
     return response
 
@@ -116,11 +124,14 @@ def cart_line_edit(request, pk):
         form = CartLineForm(item, request.POST)
         if form.is_valid():
             try:
-                line.change(form.cleaned_data["size"], form.cleaned_data["quantity"], form.add_ins())
+                removed = line.change(form.cleaned_data["size"], form.cleaned_data["quantity"], form.add_ins())
             except ValidationError as e:
                 form.add_error(None, e)
             else:
-                return _render_cart(request)
+                notice = (
+                    f"{removed.name} no longer fits {line.item_size.item.name}, so it was removed." if removed else None
+                )
+                return _render_cart(request, notice=notice)
     else:
         form = CartLineForm(
             item,
@@ -240,6 +251,7 @@ def checkout(request):
     context = _cart_context(request.user, on_checkout=True)
     cart = context["cart"]
     context.update(_pickup_context(cart, slots, now))
+    context.update(_rewards_context(request.user, cart))
     context.update(_gift_card_context(request.user, cart))
     context.update(_summary_context(request.user, cart, slots, now))
     context["stripe_publishable_key"] = gateway.publishable_key() if context["card_payments_available"] else ""
@@ -279,6 +291,82 @@ def checkout_pickup(request):
         return redirect("orders:checkout")
     response = render(request, "orders/_checkout_pickup.html", _pickup_context(cart, slots, now, error))
     return trigger_client_event(response, CHECKOUT_CHANGED)
+
+
+def _rewards_context(user, cart, error=None):
+    """The rewards section: the customer's points, rewards applied to cart lines, and rewards each line can take."""
+    account = _rewards_account(user)
+    can_use = account is not None and not user.needs_phone_verification
+    context = {"can_use_rewards": can_use, "reward_error": error, "reward_lines": [], "points_balance": 0}
+    if not (can_use and cart):
+        return context
+    available = account.points_balance - cart.points_applied()
+    rewards = list(RewardItem.objects.active())
+    lines = cart.items.select_related("item_size__item__category", "item_size__size", "reward_item")
+    reward_lines = []
+    for line in lines:
+        options = []
+        if not line.reward_item_id:
+            options = [
+                {"reward": r, "affordable": r.points_cost <= available, "needed": r.points_needed(available)}
+                for r in rewards
+                if r.is_eligible_for(line.item_size)
+            ]
+        if line.reward_item_id or options:
+            reward_lines.append({"line": line, "options": options})
+    context.update(
+        {
+            "reward_lines": reward_lines,
+            "points_balance": account.points_balance,
+            "points_applied": account.points_balance - available,
+            "points_available": available,
+        }
+    )
+    return context
+
+
+def _render_rewards(request, cart, error=None):
+    if not request.htmx:
+        if error:
+            messages.error(request, error)
+        return redirect("orders:checkout")
+    response = render(request, "orders/_checkout_rewards.html", _rewards_context(request.user, cart, error))
+    return trigger_client_event(response, REWARDS_CHANGED) if error is None else response
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_GET
+def checkout_rewards(request):
+    """The rewards section. The checkout page reloads it after every cart change."""
+    return render(
+        request,
+        "orders/_checkout_rewards.html",
+        _rewards_context(request.user, Order.existing_cart(request.user)),
+    )
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_POST
+def checkout_reward_apply(request, pk):
+    """Use a reward on one item of a cart line. Its points are spent when the order is placed."""
+    line = _own_cart_line(request, pk)
+    reward = RewardItem.objects.active().filter(pk=request.POST.get("reward") or 0).first()
+    if reward is None:
+        return _render_rewards(request, line.order, "That reward isn't available anymore.")
+    try:
+        line.apply_reward(reward, _rewards_account(request.user), request.user)
+    except ValidationError as e:
+        return _render_rewards(request, line.order, _error_text(e))
+    return _render_rewards(request, line.order)
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_POST
+def checkout_reward_remove(request, pk):
+    """Take the reward off a cart line."""
+    line = _own_cart_line(request, pk)
+    line.remove_reward()
+    return _render_rewards(request, line.order)
 
 
 def _gift_card_context(user, cart, error=None):
@@ -431,7 +519,9 @@ def checkout_complete(request):
         pk=order_id if order_id.isdigit() else 0,
         placed_by=request.user,
     )
-    lines = order.items.select_related("item_size__item", "item_size__size").prefetch_related("add_ins__add_in")
+    lines = order.items.select_related("item_size__item", "item_size__size", "reward_item").prefetch_related(
+        "add_ins__add_in"
+    )
     return render(
         request,
         "orders/checkout_complete.html",
@@ -520,7 +610,9 @@ def order_detail(request, pk):
     cancel = order.status_changes.filter(to_status=Order.Status.CANCELLED).last()
     context = {
         **_tracker_context(order),
-        "lines": order.items.select_related("item_size__item", "item_size__size").prefetch_related("add_ins__add_in"),
+        "lines": order.items.select_related("item_size__item", "item_size__size", "reward_item").prefetch_related(
+            "add_ins__add_in"
+        ),
         "payments": order.payments.select_related("gift_card"),
         "when_label": _order_when_label(order, local_now()),
         "cancel_reason": cancel.reason if cancel else "",
@@ -619,7 +711,9 @@ def staff_order_detail(request, pk):
     order = get_object_or_404(Order.objects.select_related("rewards_account"), pk=pk)
     context = {
         "order": order,
-        "lines": order.items.select_related("item_size__item", "item_size__size").prefetch_related("add_ins__add_in"),
+        "lines": order.items.select_related("item_size__item", "item_size__size", "reward_item").prefetch_related(
+            "add_ins__add_in"
+        ),
         "payments": order.payments.select_related("gift_card"),
         "timeline": order.status_changes.select_related("changed_by"),
         "pickup_label": pickup_label(order.pickup_time, local_now()) if order.pickup_time else None,

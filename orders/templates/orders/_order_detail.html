@@ -32,9 +32,12 @@
         {% if line.add_ins.all %}
           <ul class="text-xs opacity-70 ml-3">
             {% for a in line.add_ins.all %}
-              <li>{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} +${{ a.total }}{% endif %}</li>
+              <li>{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} +${{ a.total }}{% endif %}{% if a.free_label %} <span class="text-success">{{ a.free_label }}</span>{% endif %}</li>
             {% endfor %}
           </ul>
+        {% endif %}
+        {% if line.reward_item %}
+          <div class="text-xs text-success ml-3">Reward: {{ line.reward_item.name }} · {{ line.points_spent }} pts · −${{ line.discount }}</div>
         {% endif %}
       </div>
       <span class="text-sm">${{ line.line_total }}</span>

@@ -15,13 +15,15 @@
   <section class="card bg-base-100 shadow-sm">
     <div class="card-body p-4">
       <h2 class="card-title text-lg">Your order</h2>
-      <div id="cart">{% include "orders/_cart.html" %}</div>
+      <div id="cart" hx-get="{% url 'orders:cart' %}" hx-trigger="rewards-changed from:body">{% include "orders/_cart.html" %}</div>
     </div>
   </section>
 
   <section class="card bg-base-100 shadow-sm">
     <div class="card-body p-4">
       <h2 class="card-title text-lg">Rewards &amp; gift card</h2>
+      {% include "orders/_checkout_rewards.html" %}
+      <div class="divider my-1"></div>
       {% include "orders/_checkout_gift_card.html" %}
     </div>
   </section>
@@ -30,7 +32,7 @@
     <div class="card-body p-4"
          id="checkout-summary"
          hx-get="{% url 'orders:checkout_summary' %}"
-         hx-trigger="checkout-changed from:body">
+         hx-trigger="checkout-changed from:body, rewards-changed from:body">
       {% include "orders/_checkout_summary.html" %}
     </div>
   </section>

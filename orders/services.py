@@ -7,6 +7,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from accounts.models import PointsTransaction, RewardsAccount
 from payments import gateway
 from payments.models import Payment
 
@@ -48,6 +49,7 @@ def place_online_order(order_id, card=None):
         user = order.placed_by
         account = getattr(user, "rewards_account", None)
         _recheck(order, user)
+        reward_lines = _recheck_rewards(order, account)
 
         totals = order.calculate_totals()
         gift_amount = order.gift_card_amount(totals.total, account)
@@ -83,8 +85,32 @@ def place_online_order(order_id, card=None):
                 processor_id=card.processor_id,
                 card_last4=card.card_last4,
             )
+        for line in reward_lines:
+            account.add_points(-line.points_spent, PointsTransaction.Kind.REDEEM, created_by=user, order=order)
         order.change_status(Order.Status.PLACED, by=user)
         return order
+
+
+def _recheck_rewards(order, account):
+    """Raise PlacementError unless every reward still fits its line and the balance covers them. Returns those lines.
+
+    Locks the rewards account, so two orders placed at once can't both spend the same points.
+    """
+    lines = list(order.items.filter(reward_item__isnull=False).select_related("reward_item", "item_size__item"))
+    if not lines:
+        return []
+    if account is None:
+        raise PlacementError("Verify your phone to use rewards. Nothing was charged.")
+    for line in lines:
+        if not line.reward_item.is_eligible_for(line.item_size):
+            raise PlacementError(
+                f"{line.reward_item.name} can't be used on {line.item_size.item.name} anymore. "
+                "Remove it to check out. Nothing was charged."
+            )
+    balance = RewardsAccount.objects.select_for_update().get(pk=account.pk).points_balance
+    if sum(line.points_spent for line in lines) > balance:
+        raise PlacementError("You don't have enough points for your rewards anymore. Nothing was charged.")
+    return lines
 
 
 def _recheck(order, user):

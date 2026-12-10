@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import factory
 
-from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, Size
+from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, RewardItem, Size
 
 
 class MenuCategoryFactory(factory.django.DjangoModelFactory):
@@ -68,3 +68,20 @@ class AddInFactory(factory.django.DjangoModelFactory):
     category = factory.SubFactory(AddInCategoryFactory)
     name = factory.Sequence(lambda n: f"Add-in {n}")
     price = Decimal("0.50")
+
+
+class RewardItemFactory(factory.django.DjangoModelFactory):
+    """A reward. Pass `categories=[...]` to set the eligible menu categories."""
+
+    class Meta:
+        model = RewardItem
+        django_get_or_create = ("name",)
+        skip_postgeneration_save = True
+
+    name = factory.Sequence(lambda n: f"Reward {n}")
+    points_cost = 50
+
+    @factory.post_generation
+    def categories(obj, create, extracted, **kwargs):
+        if create and extracted:
+            obj.eligible_categories.set(extracted)

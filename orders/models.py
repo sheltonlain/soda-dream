@@ -340,6 +340,9 @@ class Order(models.Model):
         unavailable = self.unavailable_names()
         if unavailable:
             return sold_out_message(unavailable)
+        reward_problem = self.reward_blocker(getattr(user, "rewards_account", None))
+        if reward_problem:
+            return reward_problem
         if not slots:
             return "No pickup times are left today or tomorrow."
         if self.pickup_time is None:
@@ -355,8 +358,27 @@ class Order(models.Model):
         return sum((line.line_total() for line in lines), Decimal("0.00"))
 
     def calculate_discount(self):
-        """Rewards discounts on this order. Rewards arrive in Phase 14; until then nothing is discounted."""
-        return Decimal("0.00")
+        """Rewards discounts on this order: each reward line's base price plus its free add-ins."""
+        lines = self.items.filter(reward_item__isnull=False).select_related("item_size").prefetch_related("add_ins")
+        return sum((line.discount() for line in lines), Decimal("0.00"))
+
+    def points_applied(self):
+        """Points the rewards on this order's lines will cost."""
+        return self.items.aggregate(n=models.Sum("points_spent"))["n"] or 0
+
+    def reward_blocker(self, account):
+        """Why the rewards on this cart can't be used right now, or None."""
+        lines = list(self.items.filter(reward_item__isnull=False).select_related("reward_item", "item_size__item"))
+        if not lines:
+            return None
+        if account is None:
+            return "Verify your phone to use rewards."
+        for line in lines:
+            if not line.reward_item.is_eligible_for(line.item_size):
+                return f"{line.reward_item.name} can't be used on {line.item_size.item.name} anymore. Remove it."
+        if sum(line.points_spent for line in lines) > account.points_balance:
+            return "You don't have enough points for your rewards. Remove one to check out."
+        return None
 
     def calculate_totals(self, tax_rate=None):
         """Subtotal, discount, tax (on subtotal minus discount, rounded to the cent), and total."""
@@ -394,6 +416,10 @@ class OrderItem(models.Model):
     unit_price = models.DecimalField(
         max_digits=6, decimal_places=2, null=True, blank=True, help_text="Snapshot of the price when placed."
     )
+    reward_item = models.ForeignKey(
+        "menu.RewardItem", on_delete=models.PROTECT, null=True, blank=True, related_name="order_items"
+    )
+    points_spent = models.PositiveIntegerField(default=0, help_text="Points this line's reward costs.")
 
     class Meta:
         ordering = ["pk"]
@@ -417,10 +443,79 @@ class OrderItem(models.Model):
     def line_total(self):
         return self.price_each() * self.quantity
 
+    def assign_free_add_ins(self):
+        """Mark which add-in units this line's reward makes free (all none without a reward).
+
+        The cheapest units are free first, up to the reward's limit. Each pump counts as a unit. Add-ins from a
+        required category (the base soda) never count.
+        """
+        rows = list(self.add_ins.select_related("add_in__category"))
+        left = self.reward_item.free_add_ins if self.reward_item_id else 0
+        free = dict.fromkeys((row.pk for row in rows), 0)
+        countable = [row for row in rows if row.add_in.category.min_choices == 0]
+        for row in sorted(countable, key=lambda row: (row.price_each(), row.pk)):
+            free[row.pk] = min(row.quantity, left)
+            left -= free[row.pk]
+        for row in rows:
+            if row.free_quantity != free[row.pk]:
+                row.free_quantity = free[row.pk]
+                row.save(update_fields=["free_quantity"])
+
+    def discount(self):
+        """What this line's reward takes off: the item's base price plus its free add-ins. A reward line is one unit."""
+        if not self.reward_item_id:
+            return Decimal("0.00")
+        free_add_ins = sum((a.free_quantity * a.price_each() for a in self.add_ins.all()), Decimal("0.00"))
+        return self.base_price() + free_add_ins
+
+    def ensure_reward_quantity(self, quantity):
+        if self.reward_item_id and quantity != 1:
+            raise ValidationError("A reward covers one item. Remove the reward to order more of this one.")
+
+    @transaction.atomic
+    def apply_reward(self, reward, account, by):
+        """Use `reward` on one unit of this cart line, paid with `account`'s points. Returns the reward line.
+
+        The points are spent when the order is placed. A line with more than one unit is split, so the reward
+        line has a quantity of 1. Replaces any reward already on the line.
+        """
+        self.order.ensure_cart()
+        if account is None:
+            raise ValidationError("Verify your phone to use rewards.")
+        if not (by.is_employee_or_admin or (self.order.placed_by_id == by.pk and account.user_id == by.pk)):
+            raise PermissionDenied
+        if not reward.is_eligible_for(self.item_size):
+            raise ValidationError(f"{reward.name} can't be used on {self.item_size.item.name}.")
+        available = account.points_balance - (self.order.points_applied() - self.points_spent)
+        if reward.points_cost > available:
+            raise ValidationError(f"{reward.name} needs {reward.points_cost - available} more points.")
+        line = self
+        if self.quantity > 1:
+            add_ins = self.add_in_quantities()
+            self.quantity -= 1
+            self.save(update_fields=["quantity"])
+            line = self.order.items.create(item_size=self.item_size, quantity=1)
+            line.replace_add_ins(add_ins)
+        line.reward_item = reward
+        line.points_spent = reward.points_cost
+        line.save(update_fields=["reward_item", "points_spent"])
+        line.assign_free_add_ins()
+        return line
+
+    @transaction.atomic
+    def remove_reward(self):
+        """Take the reward off this cart line: it's charged in full again."""
+        self.order.ensure_cart()
+        self.reward_item = None
+        self.points_spent = 0
+        self.save(update_fields=["reward_item", "points_spent"])
+        self.assign_free_add_ins()
+
     def set_quantity(self, quantity):
         """Change the quantity of a cart line. Buying more of an item re-checks that it can be ordered."""
         self.order.ensure_cart()
         validate_line_quantity(quantity)
+        self.ensure_reward_quantity(quantity)
         if quantity > self.quantity:
             self.item_size.ensure_orderable()
             self.item_size.item.validate_add_ins(self.add_in_quantities())
@@ -429,18 +524,30 @@ class OrderItem(models.Model):
 
     @transaction.atomic
     def change(self, item_size, quantity, add_ins=None):
-        """Edit a cart line: another size of the same item, a new quantity, and a new set of add-ins."""
+        """Edit a cart line: another size of the same item, a new quantity, and a new set of add-ins.
+
+        A reward on the line is checked again: it's removed if the line no longer qualifies (returns the removed
+        reward, else None), and its free add-ins are worked out again.
+        """
         add_ins = add_ins or {}
         self.order.ensure_cart()
         if item_size.item_id != self.item_size.item_id:
             raise ValidationError("Pick a size of the same item.")
         validate_line_quantity(quantity)
+        self.ensure_reward_quantity(quantity)
         item_size.ensure_orderable()
         item_size.item.validate_add_ins(add_ins)
         self.item_size = item_size
         self.quantity = quantity
         self.save(update_fields=["item_size", "quantity"])
         self.replace_add_ins(add_ins)
+        removed = None
+        if self.reward_item_id and not self.reward_item.is_eligible_for(item_size):
+            removed = self.reward_item
+            self.remove_reward()
+        else:
+            self.assign_free_add_ins()
+        return removed
 
     def unavailable_add_ins(self):
         """Add-ins on this line that can't be ordered right now (sold out or archived)."""
@@ -482,6 +589,13 @@ class OrderItemAddIn(models.Model):
 
     def __str__(self):
         return f"{self.quantity} × {self.display_name}"
+
+    @property
+    def free_label(self):
+        """'(free)' when every unit is free, '(1 free)' when some are, else ''."""
+        if not self.free_quantity:
+            return ""
+        return "(free)" if self.free_quantity == self.quantity else f"({self.free_quantity} free)"
 
     @property
     def display_name(self):

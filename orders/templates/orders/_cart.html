@@ -4,6 +4,9 @@
 {% if error %}
   <div role="alert" class="alert alert-error mb-4">{{ error }}</div>
 {% endif %}
+{% if notice %}
+  <div role="alert" class="alert alert-warning mb-4" data-testid="cart-notice">{{ notice }}</div>
+{% endif %}
 
 {% if lines %}
   <div class="card bg-base-100 {% if on_checkout %}border border-base-200{% else %}shadow-sm{% endif %}">

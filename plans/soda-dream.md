@@ -292,12 +292,12 @@ At checkout, customers can apply a reward to an eligible cart line. Eligibility:
 
 ### Acceptance criteria
 
-- [ ] Eligibility is tested for category, size, and inactive rewards.
-- [ ] Free add-in calculation is tested: cheapest units first, quantity counted, Bases excluded, units past the limit charged.
-- [ ] Discount total and tax update correctly with a reward applied.
-- [ ] Customers can't apply a reward they can't afford or spend another account's points (PermissionDenied).
-- [ ] Points are deducted only after payment succeeds and placement completes; a failed card costs no points.
-- [ ] Receipt shows free add-ins as "(free)".
+- [x] Eligibility is tested for category, size, and inactive rewards.
+- [x] Free add-in calculation is tested: cheapest units first, quantity counted, Bases excluded, units past the limit charged.
+- [x] Discount total and tax update correctly with a reward applied.
+- [x] Customers can't apply a reward they can't afford or spend another account's points (PermissionDenied).
+- [x] Points are deducted only after payment succeeds and placement completes; a failed card costs no points.
+- [x] Receipt shows free add-ins as "(free)".
 
 ---
 

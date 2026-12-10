@@ -1,0 +1,50 @@
+{# Rewards section: points, rewards applied to cart lines, and the rewards each line can take. Reloads after cart changes. #}
+<div id="checkout-rewards" hx-get="{% url 'orders:checkout_rewards' %}" hx-trigger="checkout-changed from:body"
+     hx-swap="outerHTML">
+  {% if reward_error %}<div role="alert" class="alert alert-error text-sm mb-3" data-testid="reward-error">{{ reward_error }}</div>{% endif %}
+
+  {% if not can_use_rewards %}
+    <p class="text-sm opacity-70">Verify your phone to use rewards.</p>
+  {% else %}
+    <p class="text-sm mb-2" data-testid="points-available">
+      You have <strong>{{ points_balance }}</strong> points{% if points_applied %} · {{ points_applied }} used on this order · {{ points_available }} left{% endif %}.
+    </p>
+    {% if reward_lines %}
+      <ul class="space-y-2">
+        {% for row in reward_lines %}
+          {% with line=row.line %}
+          <li class="rounded-box border border-base-300 p-3" data-testid="reward-line">
+            <div class="font-medium text-sm">{{ line.item_size.item.name }} <span class="opacity-70">· {{ line.item_size.size.name }}</span></div>
+            {% if line.reward_item %}
+              <form method="post" action="{% url 'orders:checkout_reward_remove' line.pk %}"
+                    hx-post="{% url 'orders:checkout_reward_remove' line.pk %}" hx-target="#checkout-rewards" hx-swap="outerHTML"
+                    class="flex items-center justify-between gap-2 mt-1">
+                {% csrf_token %}
+                <span class="badge badge-success badge-sm" data-testid="applied-reward">{{ line.reward_item.name }} · {{ line.points_spent }} pts</span>
+                <button type="submit" class="btn btn-ghost btn-xs text-error">Remove reward</button>
+              </form>
+            {% else %}
+              <div class="flex flex-wrap gap-2 mt-1">
+                {% for option in row.options %}
+                  <form method="post" action="{% url 'orders:checkout_reward_apply' line.pk %}"
+                        hx-post="{% url 'orders:checkout_reward_apply' line.pk %}" hx-target="#checkout-rewards" hx-swap="outerHTML">
+                    {% csrf_token %}
+                    <input type="hidden" name="reward" value="{{ option.reward.pk }}">
+                    <button type="submit" class="btn btn-xs {% if option.affordable %}btn-primary btn-outline{% endif %}"
+                            {% if not option.affordable %}disabled{% endif %}>
+                      {% if option.affordable %}Use {{ option.reward.name }} · {{ option.reward.points_cost }} pts{% else %}{{ option.reward.name }} · {{ option.needed }} more pts{% endif %}
+                    </button>
+                  </form>
+                {% endfor %}
+              </div>
+              {% if line.quantity > 1 %}<p class="text-xs opacity-60 mt-1">A reward covers one of these {{ line.quantity }}.</p>{% endif %}
+            {% endif %}
+          </li>
+          {% endwith %}
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="text-sm opacity-70">No rewards fit the items in your cart. <a href="{% url 'accounts:rewards' %}" class="link">See rewards</a></p>
+    {% endif %}
+  {% endif %}
+</div>

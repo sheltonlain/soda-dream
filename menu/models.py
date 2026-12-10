@@ -252,6 +252,14 @@ class RewardItem(models.Model):
     def __str__(self):
         return f"{self.name} ({self.points_cost} pts)"
 
+    def is_eligible_for(self, item_size):
+        """True when this reward can go on a line of `item_size`: active, the item's category, and the size if set."""
+        if not self.is_active:
+            return False
+        if self.size_id is not None and item_size.size_id != self.size_id:
+            return False
+        return self.eligible_categories.filter(pk=item_size.item.category_id).exists()
+
     def points_needed(self, balance):
         """Points still to earn before this reward is affordable (0 when it already is)."""
         return max(0, self.points_cost - balance)

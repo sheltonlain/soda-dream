@@ -9,12 +9,18 @@
         {% for a in line.add_ins.all %}
           <li class="{% if not a.add_in.is_orderable %}text-error{% endif %}">
             {% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} +${{ a.total }}{% endif %}
+            {% if line.reward_item and a.free_label %}<span class="text-success">{{ a.free_label }}</span>{% endif %}
             {% if not a.add_in.is_orderable %}(sold out){% endif %}
           </li>
         {% endfor %}
       </ul>
     {% endif %}
     {% if line.quantity > 1 %}<div class="text-xs opacity-70">${{ line.price_each }} each</div>{% endif %}
+    {% if line.reward_item %}
+      <div class="text-sm text-success mt-0.5" data-testid="line-reward">
+        {{ line.reward_item.name }} · {{ line.points_spent }} pts · −${{ line.discount }}
+      </div>
+    {% endif %}
     {% if not item.is_orderable %}
       <p class="text-sm text-error mt-1" data-testid="unavailable-hint">
         {% if item.is_available %}Sold out.{% else %}No longer on the menu.{% endif %}
@@ -27,6 +33,9 @@
     {% endif %}
   </div>
 
+  {% if line.reward_item %}
+  <span class="badge badge-ghost" title="A reward covers one item">Qty 1</span>
+  {% else %}
   <div class="join" aria-label="Quantity">
     <button class="join-item btn btn-sm" aria-label="One fewer"
             hx-post="{% url 'orders:cart_line_quantity' line.pk %}" hx-vals='{"quantity": {{ line.quantity|add:"-1" }}}'
@@ -36,6 +45,7 @@
             hx-post="{% url 'orders:cart_line_quantity' line.pk %}" hx-vals='{"quantity": {{ line.quantity|add:"1" }}}'
             hx-target="#cart">+</button>
   </div>
+  {% endif %}
 
   <span class="w-20 text-right font-semibold">${{ line.line_total }}</span>
 
