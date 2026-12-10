@@ -272,13 +272,13 @@ When an order moves to picked_up, 1 point per dollar of the pre-tax amount after
 
 ### Acceptance criteria
 
-- [ ] Points post exactly once per order at pickup; re-running pickup logic doesn't double-post.
-- [ ] Points are calculated on subtotal minus discounts, before tax, and tested.
-- [ ] Balance and ledger always change in the same transaction.
-- [ ] Orders with no rewards account earn nothing and don't error.
-- [ ] Navbar shows the current balance for verified customers.
-- [ ] `visible_to` applies to points history.
-- [ ] `seed_demo` creates reward items and a walk-in-only rewards account with points.
+- [x] Points post exactly once per order at pickup; re-running pickup logic doesn't double-post.
+- [x] Points are calculated on subtotal minus discounts, before tax, and tested.
+- [x] Balance and ledger always change in the same transaction.
+- [x] Orders with no rewards account earn nothing and don't error.
+- [x] Navbar shows the current balance for verified customers.
+- [x] `visible_to` applies to points history.
+- [x] `seed_demo` creates reward items and a walk-in-only rewards account with points.
 
 ---
 

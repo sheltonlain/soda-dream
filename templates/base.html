@@ -25,8 +25,10 @@
       {% else %}
         <a href="{% url 'menu:index' %}" class="btn btn-ghost btn-sm">Menu</a>
         <a href="{% url 'orders:my_orders' %}" class="btn btn-ghost btn-sm">Orders</a>
-        {# Rewards and Account are wired up in later phases. #}
-        <span class="btn btn-ghost btn-sm btn-disabled">Rewards</span>
+        <a href="{% url 'accounts:rewards' %}" id="nav-rewards" class="btn btn-ghost btn-sm">
+          Rewards{% if points_balance is not None %} <span class="badge badge-secondary badge-sm" data-testid="nav-points">{{ points_balance }} pts</span>{% endif %}
+        </a>
+        {# Account is wired up in a later phase. #}
         <span class="btn btn-ghost btn-sm btn-disabled">Account</span>
         {% include "orders/_nav_cart.html" %}
       {% endif %}

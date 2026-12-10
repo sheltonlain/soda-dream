@@ -28,6 +28,42 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 13: earning points and the Rewards page
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 13
+2. yes, approved
+3. yes, approved
+4. yes, move on to behavior 2
+5. yes, approved
+6. yes, move on to behavior 3
+7. yes, approved
+8. yes, go ahead
+9. manual checks passed, verify the acceptance criteria
+10. are both necessary for CLAUDE?
+11. yes
+12. yes, update PROMPTS.md then commit and push
+
+### Summary
+- **Outcome:** `PointsTransaction` gained an `order` link and an `earn_once_per_order` DB constraint.
+  `Order.earn_points()` posts 1 point per whole dollar of the snapshotted subtotal minus discounts (before
+  tax, rounded down) through `add_points`, called by `change_status` (now atomic) on `picked_up`; orders
+  with no rewards account or under $1 earn nothing and write no row. Added `PointsTransaction.objects.visible_to`,
+  the `RewardItem` model (Django admin), the `/rewards/` page (balance, affordable rewards highlighted,
+  progress toward the rest, paginated points history), and the navbar points badge via a context processor.
+  `accounts.urls` is now mounted at the root so `/rewards/` lives in the accounts app. `seed_demo` adds three
+  reward items. TDD covered three behaviors (post once at pickup, subtotal minus discounts before tax,
+  points `visible_to`); all approved as proposed, with rounding down confirmed. 299 tests pass.
+- **Deviations:** Approved every proposal as given. Asked whether both proposed CLAUDE.md lines were needed;
+  Claude kept only the earning rule (merged into the existing points line) and dropped the URL-mounting note
+  as derivable from `config/urls.py`.
+- **Sideways:** Cycle 1's first run failed with an AttributeError, not an assertion, so an empty
+  `earn_points()` stub was added to get a real RED. Cycle 1's green step was kept to `int(subtotal)` on purpose
+  so cycle 2 could fail first. Earning at pickup broke three seed tests: `--reset` deleted orders before the
+  points rows that now protect them (reordered), and the demo customer's seeded history now earns points, so
+  the balance assertion changed from a fixed 25 to 25 plus the ledger's earn rows. Existing local data needs
+  `seed_demo --reset` for seeded history to show earned points.
+
 ## 2026-12-10 — Implemented phase 12: customer order tracking and history
 
 ### Prompts

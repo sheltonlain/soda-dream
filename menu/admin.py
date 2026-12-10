@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, Size
+from .models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, RewardItem, Size
 
 
 @admin.register(MenuCategory)
@@ -49,3 +49,12 @@ class AddInAdmin(admin.ModelAdmin):
     list_filter = ("category", "is_sold_out", "is_active")
     list_editable = ("price", "is_sold_out", "is_active")
     search_fields = ("name",)
+
+
+@admin.register(RewardItem)
+class RewardItemAdmin(admin.ModelAdmin):
+    list_display = ("name", "points_cost", "size", "free_add_ins", "is_active")
+    list_filter = ("is_active", "eligible_categories")
+    list_editable = ("points_cost", "is_active")
+    search_fields = ("name",)
+    filter_horizontal = ("eligible_categories",)

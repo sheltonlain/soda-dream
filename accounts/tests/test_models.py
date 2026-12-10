@@ -2,7 +2,7 @@ import pytest
 from django.core.exceptions import ValidationError
 
 from accounts.models import PointsTransaction, User, normalize_phone
-from accounts.tests.factories import RewardsAccountFactory, UserFactory
+from accounts.tests.factories import RewardsAccountFactory, UserFactory, VerifiedCustomerFactory
 
 
 @pytest.mark.django_db
@@ -43,3 +43,15 @@ def test_normalize_phone_accepts_common_formats(raw):
 def test_normalize_phone_rejects_bad_numbers(raw):
     with pytest.raises(ValidationError):
         normalize_phone(raw)
+
+
+@pytest.mark.django_db
+def test_points_history_is_visible_only_to_its_owner_and_staff(employee):
+    me = VerifiedCustomerFactory()
+    mine = me.rewards_account.add_points(10, PointsTransaction.Kind.ADJUST)
+    VerifiedCustomerFactory().rewards_account.add_points(20, PointsTransaction.Kind.ADJUST)
+    RewardsAccountFactory().add_points(30, PointsTransaction.Kind.ADJUST)  # a walk-in
+
+    assert list(PointsTransaction.objects.visible_to(me)) == [mine]
+    assert PointsTransaction.objects.visible_to(employee).count() == 3
+    assert not PointsTransaction.objects.visible_to(UserFactory()).exists()  # not verified: no rewards account yet

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Rewards · Soda Dream{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-6 flex-row flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold">Rewards</h1>
+        <p class="text-sm opacity-70">Earn 1 point for every dollar you spend (before tax), added when you pick up your order.</p>
+      </div>
+      <div class="text-right" data-testid="points-balance">
+        <div class="text-4xl font-bold text-primary">{{ balance }}</div>
+        <div class="text-sm opacity-70">point{{ balance|pluralize }}</div>
+      </div>
+    </div>
+  </div>
+
+  {% if not account %}
+    <div role="alert" class="alert">
+      <span>Verify your phone number to start earning points. Points you've earned in the shop with that number carry over.</span>
+    </div>
+  {% endif %}
+
+  <section class="space-y-3" aria-labelledby="rewards-heading">
+    <h2 id="rewards-heading" class="text-xl font-bold">Rewards you can get</h2>
+    {% if rewards %}
+      <ul class="grid gap-3 sm:grid-cols-2">
+        {% for r in rewards %}
+          <li class="card bg-base-100 shadow-sm {% if r.affordable %}ring-2 ring-primary{% endif %}" data-testid="reward">
+            <div class="card-body p-4 gap-2">
+              <div class="flex items-baseline justify-between gap-2">
+                <h3 class="font-semibold">{{ r.item.name }}</h3>
+                <span class="badge {% if r.affordable %}badge-primary{% else %}badge-ghost{% endif %}">{{ r.item.points_cost }} pts</span>
+              </div>
+              {% if r.item.description %}<p class="text-sm opacity-70">{{ r.item.description }}</p>{% endif %}
+              <p class="text-xs opacity-60">
+                {% for c in r.item.eligible_categories.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if r.item.size %} · {{ r.item.size.name }} only{% endif %}
+              </p>
+              {% if r.affordable %}
+                <p class="text-sm font-semibold text-primary">You can redeem this now.</p>
+              {% else %}
+                <progress class="progress progress-primary w-full" value="{{ r.percent }}" max="100" aria-label="Progress toward {{ r.item.name }}"></progress>
+                <p class="text-sm opacity-70">{{ r.needed }} more point{{ r.needed|pluralize }} to go.</p>
+              {% endif %}
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="opacity-70">No rewards are available right now.</p>
+    {% endif %}
+  </section>
+
+  <section class="space-y-3" aria-labelledby="history-heading">
+    <h2 id="history-heading" class="text-xl font-bold">Points history</h2>
+    {% if page_obj.object_list %}
+      <ul class="card bg-base-100 shadow-sm divide-y divide-base-200" data-testid="points-history">
+        {% for t in page_obj %}
+          <li class="flex items-center gap-3 p-4">
+            <div class="flex-1 min-w-0">
+              <div class="font-semibold">{{ t.get_kind_display }}</div>
+              <div class="text-sm opacity-70">
+                {{ t.created_at|date:"M j, Y g:i A" }}
+                {% if t.order_id %}· <a href="{% url 'orders:order_detail' t.order_id %}" class="link">Order #{{ t.order_id }}</a>{% endif %}
+              </div>
+            </div>
+            <span class="font-semibold {% if t.points >= 0 %}text-success{% else %}text-error{% endif %}">{% if t.points >= 0 %}+{% endif %}{{ t.points }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+      {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="flex justify-center" aria-label="Pages">
+          <div class="join">
+            {% for n in page_obj.paginator.page_range %}
+              <a href="?page={{ n }}" class="join-item btn btn-sm {% if n == page_obj.number %}btn-active btn-primary{% endif %}"
+                 {% if n == page_obj.number %}aria-current="page"{% endif %}>{{ n }}</a>
+            {% endfor %}
+          </div>
+        </nav>
+      {% endif %}
+    {% else %}
+      <p class="opacity-70 text-center py-8" data-testid="no-points">No points yet. Your first order will start your history.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
@@ -213,3 +214,48 @@ class MenuItemSize(models.Model):
             raise ValidationError(f"{self.item.name} ({self.size.name}) is no longer on the menu.")
         if self.item.is_sold_out:
             raise ValidationError(f"Sorry, {self.item.name} is sold out.")
+
+
+class RewardItemQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(is_active=True)
+
+
+class RewardItem(models.Model):
+    """Something customers can redeem points for: a free drink or treat from the eligible categories."""
+
+    name = models.CharField(max_length=80, unique=True)
+    description = models.CharField(max_length=200, blank=True)
+    points_cost = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    eligible_categories = models.ManyToManyField(
+        MenuCategory, related_name="reward_items", help_text="Items in these categories can take this reward."
+    )
+    size = models.ForeignKey(
+        Size,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="reward_items",
+        help_text="Leave blank for any size.",
+    )
+    free_add_ins = models.PositiveSmallIntegerField(
+        default=3, help_text="Add-in units free on a reward drink (the cheapest first; bases don't count)."
+    )
+    is_active = models.BooleanField(default=True, help_text="Uncheck to archive the reward.")
+
+    objects = RewardItemQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["points_cost", "name"]
+        constraints = [models.CheckConstraint(condition=models.Q(points_cost__gte=1), name="reward_cost_at_least_1")]
+
+    def __str__(self):
+        return f"{self.name} ({self.points_cost} pts)"
+
+    def points_needed(self, balance):
+        """Points still to earn before this reward is affordable (0 when it already is)."""
+        return max(0, self.points_cost - balance)
+
+    def progress_percent(self, balance):
+        """How close `balance` is to this reward, 0-100."""
+        return min(100, max(0, balance) * 100 // self.points_cost)

@@ -136,6 +136,7 @@ class Order(models.Model):
         Status.READY: {Status.PICKED_UP},
     }
 
+    @transaction.atomic
     def change_status(self, new_status, by, reason=""):
         """The one way an order's status changes: forward only, recorded as an OrderStatusChange.
 
@@ -151,6 +152,8 @@ class Order(models.Model):
         )
         self.status = new_status
         self.save(update_fields=["status", "updated_at"])
+        if new_status == self.Status.PICKED_UP:
+            self.earn_points()
         return change
 
     # The board's one-tap step for each active status.
@@ -233,6 +236,26 @@ class Order(models.Model):
         if until == timedelta(0):
             return Urgency("amber", "due now")
         return Urgency("amber" if until <= self.DUE_SOON else "normal", f"due in {_duration(_minutes_up(until))}")
+
+    def points_to_earn(self):
+        """1 point per whole dollar of the snapshotted subtotal minus discounts, before tax (rounded down)."""
+        spent = (self.subtotal or Decimal("0.00")) - (self.discount_total or Decimal("0.00"))
+        return max(0, int(spent))  # int() truncates: $9.75 earns 9
+
+    def earn_points(self):
+        """Post this order's points to its rewards account, once. Returns the ledger row, or None.
+
+        Runs when the order is picked up. Orders with no rewards account, or under $1 after discounts, earn nothing.
+        """
+        from accounts.models import PointsTransaction
+
+        points = self.points_to_earn()
+        if self.rewards_account_id is None or points == 0:
+            return None
+        already = PointsTransaction.objects.filter(order=self, kind=PointsTransaction.Kind.EARN)
+        if already.exists():
+            return None
+        return self.rewards_account.add_points(points, PointsTransaction.Kind.EARN, order=self)
 
     def set_gift_card(self, gift_card, account):
         """Choose (or with None, clear) the gift card this cart will be paid with."""

@@ -1,11 +1,15 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
+
+from menu.models import RewardItem
 
 from .forms import SignupForm, VerifyPhoneForm
-from .models import format_phone
+from .models import PointsTransaction, format_phone
+from .permissions import CUSTOMER_ROLES, role_required
 from .services import PhoneVerificationError, resend_wait_seconds, send_phone_code, verify_phone
 
 SIMULATED_SMS_NOTE = "SMS is simulated: the code is printed in the server console."
@@ -61,3 +65,30 @@ def resend_code(request):
     else:
         messages.info(request, f"New code sent to {format_phone(request.user.phone)}. {SIMULATED_SMS_NOTE}")
     return redirect("accounts:verify_phone")
+
+
+HISTORY_PER_PAGE = 20
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_GET
+def rewards(request):
+    """Points balance, the rewards it can buy (and progress toward the rest), and the points history."""
+    account = getattr(request.user, "rewards_account", None)
+    balance = account.points_balance if account else 0
+    rewards = [
+        {
+            "item": reward,
+            "affordable": reward.points_needed(balance) == 0,
+            "needed": reward.points_needed(balance),
+            "percent": reward.progress_percent(balance),
+        }
+        for reward in RewardItem.objects.active().prefetch_related("eligible_categories").select_related("size")
+    ]
+    history = PointsTransaction.objects.visible_to(request.user).select_related("order")
+    page_obj = Paginator(history, HISTORY_PER_PAGE).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "accounts/rewards.html",
+        {"account": account, "balance": balance, "rewards": rewards, "page_obj": page_obj},
+    )

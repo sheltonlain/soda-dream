@@ -40,7 +40,11 @@ def test_seed_demo_creates_logins_and_a_walk_in_rewards_account(settings):
     customer = User.objects.get(username="customer")
     assert customer.check_password("demo-pass-123")
     assert customer.is_phone_verified
-    assert customer.rewards_account.points_balance == 25
+    # 25 starting points, plus points earned once by each picked-up past order (written through the ledger).
+    account = customer.rewards_account
+    earned = account.points_transactions.filter(kind="earn")
+    assert earned.count() == len(CUSTOMER_HISTORY)
+    assert account.points_balance == 25 + sum(t.points for t in earned)
     assert User.objects.get(username="employee").role == User.Role.EMPLOYEE
     assert User.objects.get(username="admin").is_staff
 
@@ -188,3 +192,20 @@ def test_seed_demo_gives_the_demo_customer_a_tracked_order_and_a_paged_history(s
 
     call_command("seed_demo", reset=True)
     assert len(customer_orders(User.objects.get(username="customer"))) == len(CUSTOMER_HISTORY) + 1
+
+
+@pytest.mark.django_db
+def test_seed_demo_creates_reward_items_once():
+    from menu.models import RewardItem
+
+    call_command("seed_demo")
+    call_command("seed_demo")
+
+    rewards = {r.name: r for r in RewardItem.objects.active()}
+    assert len(rewards) == 3
+    assert [c.name for c in rewards["Free Treat"].eligible_categories.all()] == ["Treats"]
+    assert rewards["Free Medium Drink"].size.name == "Medium"
+    assert rewards["Free Medium Drink"].eligible_categories.filter(name="Build Your Own").exists()
+
+    call_command("seed_demo", reset=True)
+    assert RewardItem.objects.count() == 3

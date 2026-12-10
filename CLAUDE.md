@@ -31,7 +31,7 @@ Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) 
 - Money: `Decimal` everywhere; amounts in cents only at the payment gateway boundary.
 - Customer-owned data (orders, points, gift cards) hangs off `RewardsAccount` (keyed by phone), not `User`.
 - Phones are stored as 10 digits: always pass input through `accounts.models.normalize_phone`.
-- Points change only through `RewardsAccount.add_points` (updates balance + `PointsTransaction` together).
+- Points change only through `RewardsAccount.add_points` (updates balance + `PointsTransaction` together). Earning happens only in `Order.earn_points()`, called by `change_status` on `picked_up` (once per order, DB constraint).
 - Sold out changes only through `set_sold_out(sold_out, user)` on `MenuItem` / `AddIn` (staff only). It's separate from `is_active` (archiving).
 - Main lists (menu, staff order history): plain form → query function with a sort whitelist → Paginator. State goes in URL params. The same view returns the full page or the results partial when `request.htmx`.
 - HTMX history snapshots are off (`historyCacheSize: 0` in `base.html`): Back reloads the URL, so views must rebuild full state from URL params.

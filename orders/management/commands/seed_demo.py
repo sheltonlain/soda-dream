@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import PointsTransaction, RewardsAccount, User
-from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, Size
+from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, RewardItem, Size
 from menu.tests.factories import (
     AddInCategoryFactory,
     AddInFactory,
@@ -106,6 +106,16 @@ CUSTOMER_HISTORY = [
     (15, 13, False, [("Coconut Cove", "Small", 1, {}), ("Pretzel Bites", "Regular", 1, {})]),
     (18, 15, False, [("Cherry Limeade", "Medium", 1, {})]),
     (21, 8, False, [("Chocolate Chip Cookie", "Regular", 3, {})]),
+]
+
+DRINK_CATEGORIES = ["Signature Sodas", "Floats & Shakes", "Energy & Refreshers", "Build Your Own"]
+
+# (name, description, points cost, eligible categories, size or None for any). The demo customer can afford
+# the first two and is part-way to the third; the walk-in (60 points) can afford the first two.
+REWARD_ITEMS = [
+    ("Free Treat", "Any cookie or snack from the Treats menu.", 25, ["Treats"], None),
+    ("Free Medium Drink", "Any medium drink, with up to 3 add-ins free.", 50, DRINK_CATEGORIES, "Medium"),
+    ("Free Large Drink", "Any large drink, with up to 3 add-ins free.", 100, DRINK_CATEGORIES, "Large"),
 ]
 
 # (category, min choices, max choices or None, [(add-in, price, sold out)]). Bases: exactly one, on Build Your Own.
@@ -241,6 +251,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, reset=False, **options):
         if reset:
+            PointsTransaction.objects.all().delete()  # earn rows point at orders
             GiftCardTransaction.objects.all().delete()
             Payment.objects.all().delete()
             Order.all_objects.all().delete()  # cascades to order lines and status changes
@@ -250,11 +261,11 @@ class Command(BaseCommand):
             StoreHours.objects.all().delete()
             StoreSettings.objects.all().delete()
             self.stdout.write("Cleared store hours, slot overrides, and settings.")
-            PointsTransaction.objects.all().delete()
             RewardsAccount.objects.all().delete()
             usernames = [u[0] for u in DEMO_USERS] + [c[0] for c in BOARD_CUSTOMERS]
             User.objects.filter(username__in=usernames).delete()
             self.stdout.write("Cleared demo logins and rewards accounts.")
+            RewardItem.objects.all().delete()
             MenuItem.objects.all().delete()  # cascades to item sizes
             AddIn.objects.all().delete()
             AddInCategory.objects.all().delete()
@@ -266,6 +277,7 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(f"Seeded {MenuItem.objects.count()} menu items and {AddIn.objects.count()} add-ins.")
         )
+        self.seed_reward_items()
         self.seed_store()
         self.seed_users()
         self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
@@ -273,6 +285,21 @@ class Command(BaseCommand):
         self.seed_gift_card()
         self.seed_customer_history()
         self.seed_board_orders()
+
+    def seed_reward_items(self):
+        """Rewards customers can redeem points for, once each."""
+        for name, description, cost, category_names, size_name in REWARD_ITEMS:
+            reward, created = RewardItem.objects.get_or_create(
+                name=name,
+                defaults={
+                    "description": description,
+                    "points_cost": cost,
+                    "size": Size.objects.get(name=size_name) if size_name else None,
+                },
+            )
+            if created:
+                reward.eligible_categories.set(MenuCategory.objects.filter(name__in=category_names))
+        self.stdout.write(self.style.SUCCESS(f"Seeded {len(REWARD_ITEMS)} reward items."))
 
     def seed_gift_card(self):
         """An unclaimed gift card with enough balance for the demo cart, once."""

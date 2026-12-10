@@ -110,17 +110,30 @@ class RewardsAccount(models.Model):
         self.phone = normalize_phone(self.phone)
 
     @transaction.atomic
-    def add_points(self, points, kind, created_by=None):
+    def add_points(self, points, kind, created_by=None, order=None):
         """Change the balance and write the matching ledger row together."""
         account = RewardsAccount.objects.select_for_update().get(pk=self.pk)
         account.points_balance += points
         account.save(update_fields=["points_balance"])
         self.points_balance = account.points_balance
-        return PointsTransaction.objects.create(account=self, kind=kind, points=points, created_by=created_by)
+        return PointsTransaction.objects.create(
+            account=self, kind=kind, points=points, created_by=created_by, order=order
+        )
+
+
+class PointsTransactionQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """Staff see every points row; customers only their own rewards account's."""
+        if user.is_employee_or_admin:
+            return self
+        account = getattr(user, "rewards_account", None)
+        if account is None:
+            return self.none()
+        return self.filter(account=account)
 
 
 class PointsTransaction(models.Model):
-    """Ledger of every points change. The order link is added with order earning (Phase 13)."""
+    """Ledger of every points change. An order earns points at most once (a DB constraint)."""
 
     class Kind(models.TextChoices):
         EARN = "earn", "Earned"
@@ -130,13 +143,21 @@ class PointsTransaction(models.Model):
     account = models.ForeignKey(RewardsAccount, on_delete=models.PROTECT, related_name="points_transactions")
     kind = models.CharField(max_length=10, choices=Kind.choices)
     points = models.IntegerField(help_text="Signed: positive adds points, negative spends them.")
+    order = models.ForeignKey(
+        "orders.Order", on_delete=models.PROTECT, null=True, blank=True, related_name="points_transactions"
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
+    objects = PointsTransactionQuerySet.as_manager()
+
     class Meta:
         ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["order"], condition=models.Q(kind="earn"), name="earn_once_per_order"),
+        ]
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.points:+d}"
