@@ -3,11 +3,12 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.cache import patch_vary_headers
+from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
-from accounts.permissions import ADMIN_ROLES, CUSTOMER_ROLES, RoleRequiredMixin, check_role
+from accounts.permissions import ADMIN_ROLES, CUSTOMER_ROLES, STAFF_ROLES, RoleRequiredMixin, check_role, role_required
 from menu.forms import MenuFilterForm
-from menu.models import MenuItem
+from menu.models import AddIn, MenuItem
 from menu.queries import category_tabs, menu_items
 from orders.forms import CartLineForm
 from orders.models import Order
@@ -61,6 +62,28 @@ def menu_item(request, slug):
     context = {"item": item, "form": form, "added": added}
     template = "menu/_add_to_cart.html" if request.htmx else "menu/item.html"
     return render(request, template, context)
+
+
+@role_required(*STAFF_ROLES)
+def sold_out(request):
+    """Staff page: one-tap sold-out toggles for menu items and add-ins. Archived ones aren't listed."""
+    context = {
+        "items": MenuItem.objects.filter(is_active=True, category__is_active=True).select_related("category"),
+        "add_ins": AddIn.objects.filter(is_active=True, category__is_active=True).select_related("category"),
+    }
+    return render(request, "menu/sold_out.html", context)
+
+
+@role_required(*STAFF_ROLES)
+@require_POST
+def sold_out_toggle(request, pk, model):
+    """Set one item or add-in sold out (sold_out=true) or back in stock. Returns its row."""
+    thing = get_object_or_404(model, pk=pk, is_active=True)
+    # The button sends the state it wants, so a double-tap can't flip it back.
+    thing.set_sold_out(request.POST.get("sold_out") == "true", request.user)
+    if not request.htmx:
+        return redirect("menu:sold_out")
+    return render(request, "menu/_sold_out_row.html", {"thing": thing})
 
 
 class ManageHomeView(RoleRequiredMixin, TemplateView):

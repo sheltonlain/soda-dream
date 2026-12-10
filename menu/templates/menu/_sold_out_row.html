@@ -1,0 +1,18 @@
+{# One sold-out toggle row. `thing` is a MenuItem or an AddIn. #}
+<li class="flex items-center justify-between gap-3 py-2 {% if thing.is_sold_out %}opacity-70{% endif %}">
+  <span class="flex items-center gap-2">
+    <span class="font-medium">{{ thing.name }}</span>
+    {% if thing.is_sold_out %}<span class="badge badge-error badge-sm">Sold out</span>{% endif %}
+  </span>
+  <form method="post" action="{{ thing.get_sold_out_url }}" hx-post="{{ thing.get_sold_out_url }}"
+        hx-target="closest li" hx-swap="outerHTML">
+    {% csrf_token %}
+    {% if thing.is_sold_out %}
+      <input type="hidden" name="sold_out" value="false">
+      <button type="submit" class="btn btn-sm btn-success w-32">Back in stock</button>
+    {% else %}
+      <input type="hidden" name="sold_out" value="true">
+      <button type="submit" class="btn btn-sm btn-outline btn-error w-32">Mark sold out</button>
+    {% endif %}
+  </form>
+</li>

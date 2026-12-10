@@ -28,6 +28,28 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Implemented phase 6: staff sold-out toggles
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 6
+2. yes, go ahead
+3. go on
+4. go on
+5. yes
+6. go on
+7. all manual checks passed. One quick question -- say we run out of root beer and mark it as sold out. Would that automatically update our rootbeer float to be sold out? Or if we run out of cherry flavor, would that automatically mark the cherry limeade as sold out?
+8. Can you make a note that we may add this at the end, but leave it as is for now?
+9. Yes tp both and commit
+
+### Summary
+- **Outcome:**
+  - **Model rule:** a `SoldOutMixin` on `MenuItem` and `AddIn` adds `set_sold_out(sold_out, user)`. Staff only (`PermissionDenied` otherwise); it saves only `is_sold_out`, so archiving (`is_active`) is untouched. `get_sold_out_url()` gives each model its toggle URL.
+  - **Screens:** `/staff/sold-out/` lists active items and add-ins grouped by category. Each row has a one-tap HTMX toggle that posts to `/staff/sold-out/items/<pk>/` or `/staff/sold-out/add-ins/<pk>/` and swaps just that row. The button sends the state it wants, so a double-tap can't flip it back. Archived records 404, GET gets 405, and non-HTMX posts redirect back to the page. Staff get a "Sold out" navbar link.
+  - **TDD:** the user approved two behaviors: (1) `set_sold_out` is staff-only and leaves the archive flag alone; (2) the toggle endpoint redirects logged-out users, gives customers 403, and returns only the row partial to staff.
+  - **Result:** 14 new tests in `menu/tests/test_sold_out.py`, including end-to-end checks that a toggled item and add-in are shown as unavailable and rejected. 134 tests pass and Ruff is clean. All four phase 6 criteria were ticked. `seed_demo` needed no changes; it already seeds sold-out items and the Peach flavor.
+- **Deviations:** The user asked whether marking an ingredient sold out (the Root Beer base, the Cherry flavor) would also mark items like Root Beer Float or Cherry Limeade. Claude explained it doesn't, since items and add-ins have no ingredient link, and recommended leaving it. At the user's request, Claude noted it in the PRD's Out of Scope list as a possible addition after Phase 23. The user approved adding a one-line `set_sold_out` rule to CLAUDE.md.
+- **Sideways:** The first version of the row template worked out item vs. add-in from the `slug` field. Claude replaced that with `get_sold_out_url()` on each model before reporting GREEN.
+
 ## 2026-12-09 — Implemented phase 5: add-ins and Build Your Own
 
 ### Prompts

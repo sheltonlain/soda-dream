@@ -17,6 +17,7 @@
     <div class="flex items-center gap-1">
       {% if user.is_authenticated and user.is_employee_or_admin %}
         <a href="{% url 'orders:staff_board' %}" class="btn btn-ghost btn-sm">Board</a>
+        <a href="{% url 'menu:sold_out' %}" class="btn btn-ghost btn-sm">Sold out</a>
         {% if user.role == "admin" %}
           <a href="{% url 'menu:manage_home' %}" class="btn btn-ghost btn-sm">Manage</a>
           <a href="{% url 'admin:index' %}" class="btn btn-ghost btn-sm">Django admin</a>

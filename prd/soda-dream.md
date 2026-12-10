@@ -237,6 +237,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - Booking pickups on future days.
 - Per-slot custom capacity beyond StoreHours defaults and SlotOverrides.
 - Per-size sold-out flags, size-based add-in prices, and per-category tax rates.
+- Linking menu items to the ingredients they use, so marking an ingredient sold out (for example the Root Beer base) also marks the items that need it (Root Beer Float). For now staff mark each one. Possible addition after Phase 23.
 - Hosting or deployment. Local only.
 - Automated browser tests (Playwright). Browser checks are manual.
 - Drag-and-drop on the staff board, and undoing a status change.

@@ -141,10 +141,10 @@ A staff page at `/staff/sold-out/` listing menu items and add-ins, with a one-ta
 
 ### Acceptance criteria
 
-- [ ] Employees and admins can toggle items and add-ins; customers get 403, logged-out users are redirected.
-- [ ] A toggled-off item immediately shows as sold out on the customer menu and can't be added.
-- [ ] A toggled-off add-in shows as unavailable on item pages and is rejected server-side.
-- [ ] Sold out is independent of archiving.
+- [x] Employees and admins can toggle items and add-ins; customers get 403, logged-out users are redirected.
+- [x] A toggled-off item immediately shows as sold out on the customer menu and can't be added.
+- [x] A toggled-off add-in shows as unavailable on item pages and is rejected server-side.
+- [x] Sold out is independent of archiving.
 
 ---
 

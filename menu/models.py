@@ -1,7 +1,8 @@
 from decimal import Decimal
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models
+from django.urls import reverse
 from django.utils.text import slugify
 
 
@@ -30,6 +31,22 @@ class Size(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SoldOutMixin:
+    """Shared sold-out toggle for menu items and add-ins. Set `sold_out_url_name` on the model."""
+
+    sold_out_url_name = ""
+
+    def get_sold_out_url(self):
+        return reverse(self.sold_out_url_name, args=[self.pk])
+
+    def set_sold_out(self, sold_out, user):
+        """Mark sold out for today (or back in stock). Staff only; separate from archiving."""
+        if not (user.is_authenticated and user.is_employee_or_admin):
+            raise PermissionDenied
+        self.is_sold_out = bool(sold_out)
+        self.save(update_fields=["is_sold_out"])
 
 
 MAX_ADD_IN_UNITS = 6  # most units of one add-in on a drink (for example 6 pumps of vanilla)
@@ -68,8 +85,10 @@ class AddInCategory(models.Model):
         return self.max_choices == 1
 
 
-class AddIn(models.Model):
+class AddIn(SoldOutMixin, models.Model):
     """An extra for a drink (a base soda, a flavor pump, a cream). One flat price across sizes."""
+
+    sold_out_url_name = "menu:sold_out_add_in"
 
     category = models.ForeignKey(AddInCategory, on_delete=models.PROTECT, related_name="add_ins")
     name = models.CharField(max_length=60)
@@ -93,7 +112,9 @@ class AddIn(models.Model):
         return self.is_active and self.category.is_active and not self.is_sold_out
 
 
-class MenuItem(models.Model):
+class MenuItem(SoldOutMixin, models.Model):
+    sold_out_url_name = "menu:sold_out_item"
+
     category = models.ForeignKey(MenuCategory, on_delete=models.PROTECT, related_name="items")
     name = models.CharField(max_length=80)
     slug = models.SlugField(max_length=90, unique=True, editable=False)
