@@ -3,7 +3,7 @@
   <div class="flex-1 min-w-40">
     <a href="{% url 'menu:item' item.slug %}" class="font-semibold link link-hover">{{ item.name }}</a>
     {% if not item.is_orderable %}<span class="badge badge-error badge-sm ml-1">Sold out</span>{% endif %}
-    <div class="text-sm opacity-70">{{ line.item_size.size.name }} · ${{ line.base_price }}</div>
+    <div class="text-sm opacity-70">{% if line.item_size.size_label %}{{ line.item_size.size_label }} · {% endif %}${{ line.base_price }}</div>
     {% if line.add_ins.all %}
       <ul class="text-xs opacity-70 mt-0.5" data-testid="line-add-ins">
         {% for a in line.add_ins.all %}

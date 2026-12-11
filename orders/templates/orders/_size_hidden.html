@@ -1,0 +1,3 @@
+{# Items without sizes (treats) have one hidden size: send it without showing a lone "Regular" button. #}
+{% for radio in form.size %}<input type="hidden" name="{{ form.size.html_name }}" value="{{ radio.data.value }}">{% endfor %}
+{% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Add-ins · Manage · Soda Dream{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-3xl font-bold">Add-ins</h1>
+  <a href="{% url 'menu:manage_add_in_create' %}" class="btn btn-primary">New add-in</a>
+</div>
+{% include "menu/manage/_nav.html" with active="add_ins" %}
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body p-0">
+    <table class="table">
+      <thead><tr><th>Add-in</th><th>Price</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+      <tbody>
+      {% regroup add_ins by category as groups %}
+      {% for group in groups %}
+        <tr class="bg-base-200"><th colspan="4" class="text-xs uppercase opacity-60">{{ group.grouper.name }}</th></tr>
+        {% for add_in in group.list %}
+          {% include "menu/manage/_add_in_row.html" %}
+        {% endfor %}
+      {% empty %}
+        <tr><td colspan="4" class="opacity-70">No add-ins yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

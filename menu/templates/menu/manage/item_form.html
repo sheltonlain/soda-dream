@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit {{ object.name }}{% else %}New menu item{% endif %} · Manage · Soda Dream{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-3xl font-bold">{% if object %}Edit {{ object.name }}{% else %}New menu item{% endif %}</h1>
+  {% if object %}<a href="{% url 'menu:item' object.slug %}" class="btn btn-ghost btn-sm">View on menu ↗</a>{% endif %}
+</div>
+{% include "menu/manage/_nav.html" with active="items" %}
+<form method="post" enctype="multipart/form-data" novalidate class="grid gap-4 lg:grid-cols-3">
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div role="alert" class="alert alert-error lg:col-span-3">{{ form.non_field_errors|join:" " }}</div>
+  {% endif %}
+
+  <section class="card bg-base-100 shadow-sm lg:col-span-2">
+    <div class="card-body gap-2">
+      <h2 class="card-title">Details</h2>
+      {% include "menu/manage/_field.html" with field=form.name %}
+      {% include "menu/manage/_field.html" with field=form.category %}
+      {% include "menu/manage/_field.html" with field=form.description %}
+      {% include "menu/manage/_field.html" with field=form.photo %}
+      {% include "menu/manage/_field.html" with field=form.allowed_add_in_categories %}
+      {% if object %}<p class="text-sm opacity-60 mt-2">Link: <code>/menu/{{ object.slug }}/</code> (stays the same if you rename the item)</p>{% endif %}
+    </div>
+  </section>
+
+  <div class="flex flex-col gap-4">
+    <section class="card bg-base-100 shadow-sm" data-testid="prices">
+      <div class="card-body gap-2">
+        <h2 class="card-title">Prices</h2>
+        {% include "menu/manage/_field.html" with field=form.has_sizes %}
+        <div id="size-prices" class="grid grid-cols-2 gap-x-3" {% if not form.has_sizes.value %}hidden{% endif %}>
+          {% for field in form.size_price_fields %}
+            {% include "menu/manage/_field.html" %}
+          {% empty %}
+            <p class="text-sm text-error col-span-2">No drink sizes yet. Add them in Back office first.</p>
+          {% endfor %}
+        </div>
+        <div id="single-price" {% if form.has_sizes.value %}hidden{% endif %}>
+          {% include "menu/manage/_field.html" with field=form.price %}
+        </div>
+      </div>
+    </section>
+
+    <section class="card bg-base-100 shadow-sm">
+      <div class="card-body gap-2">
+        <h2 class="card-title">Visibility</h2>
+        {% include "menu/manage/_field.html" with field=form.is_active %}
+        {% include "menu/manage/_field.html" with field=form.is_popular %}
+        {% include "menu/manage/_field.html" with field=form.display_order %}
+      </div>
+    </section>
+  </div>
+
+  <div class="lg:col-span-3 flex gap-2">
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a href="{% url 'menu:manage_items' %}" class="btn btn-ghost">Cancel</a>
+    {% if object %}<a href="{% url 'menu:manage_item_delete' object.pk %}" class="btn btn-ghost text-error ml-auto">Delete…</a>{% endif %}
+  </div>
+</form>
+<script>
+  // Show one price per size for drinks, or a single price for treats.
+  (() => {
+    const toggle = document.getElementById("{{ form.has_sizes.id_for_label }}");
+    const sync = () => {
+      document.getElementById("size-prices").hidden = !toggle.checked;
+      document.getElementById("single-price").hidden = toggle.checked;
+    };
+    toggle.addEventListener("change", sync);
+  })();
+</script>
+{% endblock %}

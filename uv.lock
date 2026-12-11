@@ -208,6 +208,18 @@ wheels = [
 ]
 
 [[package]]
+name = "django-unfold"
+version = "0.112.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3e/c7/52444bdfcea14986a573c70f6b6e98b5fa640242ee4fa6a2104983ec190f/django_unfold-0.112.0.tar.gz", hash = "sha256:ced2ed9cbc27d908a79ba6c0c48f9fc5b9503ca1b80a2cd80206dc4865ef9fc8", size = 1177005, upload-time = "2026-12-07T08:28:31.202Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0b/1c/4bf61ee81eb46781a545db040a0d4f497029a89a7af421e94289f43c915c/django_unfold-0.112.0-py3-none-any.whl", hash = "sha256:e814dade2a057f2e6579c6378a2104f581879159e68f9412f0700d9c38b044cc", size = 1307710, upload-time = "2026-12-07T08:28:29.986Z" },
+]
+
+[[package]]
 name = "factory-boy"
 version = "3.3.3"
 source = { registry = "https://pypi.org/simple" }
@@ -432,6 +444,7 @@ dependencies = [
     { name = "django" },
     { name = "django-htmx" },
     { name = "django-tailwind-cli" },
+    { name = "django-unfold" },
     { name = "pillow" },
     { name = "python-dotenv" },
     { name = "stripe" },
@@ -450,6 +463,7 @@ requires-dist = [
     { name = "django", specifier = ">=6.1.4" },
     { name = "django-htmx", specifier = ">=1.29.0" },
     { name = "django-tailwind-cli", specifier = ">=4.10.1" },
+    { name = "django-unfold", specifier = ">=0.112.0" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "stripe", specifier = ">=17.1.0" },

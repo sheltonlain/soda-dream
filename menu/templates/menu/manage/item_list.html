@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Menu items · Manage · Soda Dream{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-3xl font-bold">Menu items</h1>
+  <a href="{% url 'menu:manage_item_create' %}" class="btn btn-primary">New menu item</a>
+</div>
+{% include "menu/manage/_nav.html" with active="items" %}
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body p-0">
+    <table class="table">
+      <thead><tr><th>Item</th><th>Prices</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+      <tbody>
+      {% regroup items by category as groups %}
+      {% for group in groups %}
+        <tr class="bg-base-200"><th colspan="4" class="text-xs uppercase opacity-60">{{ group.grouper.name }}{% if not group.grouper.is_active %} (hidden category){% endif %}</th></tr>
+        {% for item in group.list %}
+          {% include "menu/manage/_item_row.html" %}
+        {% endfor %}
+      {% empty %}
+        <tr><td colspan="4" class="opacity-70">No menu items yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

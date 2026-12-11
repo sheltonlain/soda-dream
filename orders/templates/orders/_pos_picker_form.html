@@ -6,12 +6,16 @@
   {% if form.non_field_errors %}
     <div role="alert" class="alert alert-error text-sm">{{ form.non_field_errors|join:" " }}</div>
   {% endif %}
+  {% if item.has_sizes %}
   <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Size">
     {% for radio in form.size %}
       <label class="btn btn-sm has-[:checked]:btn-primary">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>
     {% endfor %}
   </div>
   {% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+  {% else %}
+    {% include "orders/_size_hidden.html" %}
+  {% endif %}
   {% include "orders/_add_in_fields.html" %}
   <div class="flex items-center gap-2 text-sm">
     Quantity

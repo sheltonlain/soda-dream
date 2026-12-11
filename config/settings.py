@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from django.urls import reverse_lazy
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -27,6 +28,7 @@ ALLOWED_HOSTS = [
 
 
 INSTALLED_APPS = [
+    "unfold",  # must come before django.contrib.admin
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -122,3 +124,115 @@ STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY", "")
 
 # Password for the seed_demo logins.
 DEMO_PASSWORD = os.environ.get("DEMO_PASSWORD", "")
+
+# Django admin restyled with django-unfold so it matches the site (prototypes/admin-style.html, variant 2).
+UNFOLD = {
+    "SITE_TITLE": "Soda Dream back office",
+    "SITE_HEADER": "Soda Dream",
+    "SITE_SUBHEADER": "Back office",
+    "SITE_SYMBOL": "local_drink",
+    "SITE_URL": "/",
+    # Clicking "Soda Dream" at the top of the sidebar opens these links back to the site.
+    "SITE_DROPDOWN": [
+        {"icon": "local_drink", "title": "Soda Dream menu", "link": "/"},
+        {"icon": "storefront", "title": "Manage pages", "link": reverse_lazy("menu:manage_home")},
+        {"icon": "view_kanban", "title": "Live board", "link": reverse_lazy("orders:staff_board")},
+        {"icon": "point_of_sale", "title": "New in-store order", "link": reverse_lazy("orders:pos")},
+    ],
+    "SHOW_VIEW_ON_SITE": False,
+    "COLORS": {
+        # Tailwind pink, the site's primary color.
+        "primary": {
+            "50": "oklch(97.1% .014 343.198)",
+            "100": "oklch(94.8% .028 342.258)",
+            "200": "oklch(89.9% .061 343.231)",
+            "300": "oklch(82.3% .12 346.018)",
+            "400": "oklch(71.8% .202 349.761)",
+            "500": "oklch(65.6% .241 354.308)",
+            "600": "oklch(59.2% .249 .584)",
+            "700": "oklch(52.5% .223 3.958)",
+            "800": "oklch(45.9% .187 3.815)",
+            "900": "oklch(40.8% .153 2.432)",
+            "950": "oklch(28.4% .109 3.907)",
+        },
+    },
+    "SIDEBAR": {
+        "show_search": True,
+        "show_all_applications": True,
+        "navigation": [
+            {
+                "title": "Back to Soda Dream",
+                "items": [
+                    {"title": "Soda Dream menu", "icon": "arrow_back", "link": "/"},
+                    {"title": "Manage pages", "icon": "storefront", "link": reverse_lazy("menu:manage_home")},
+                    {"title": "Live board", "icon": "view_kanban", "link": reverse_lazy("orders:staff_board")},
+                ],
+            },
+            {
+                "title": "Menu setup",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Menu items",
+                        "icon": "local_cafe",
+                        "link": reverse_lazy("admin:menu_menuitem_changelist"),
+                    },
+                    {
+                        "title": "Menu categories",
+                        "icon": "category",
+                        "link": reverse_lazy("admin:menu_menucategory_changelist"),
+                    },
+                    {"title": "Sizes", "icon": "straighten", "link": reverse_lazy("admin:menu_size_changelist")},
+                    {
+                        "title": "Add-in categories",
+                        "icon": "tune",
+                        "link": reverse_lazy("admin:menu_addincategory_changelist"),
+                    },
+                    {"title": "Add-ins", "icon": "add_circle", "link": reverse_lazy("admin:menu_addin_changelist")},
+                    {
+                        "title": "Reward items",
+                        "icon": "redeem",
+                        "link": reverse_lazy("admin:menu_rewarditem_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": "Shop",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Store hours",
+                        "icon": "schedule",
+                        "link": reverse_lazy("admin:orders_storehours_changelist"),
+                    },
+                    {
+                        "title": "Slot overrides",
+                        "icon": "event_busy",
+                        "link": reverse_lazy("admin:orders_slotoverride_changelist"),
+                    },
+                    {
+                        "title": "Store settings",
+                        "icon": "settings",
+                        "link": reverse_lazy("admin:orders_storesettings_changelist"),
+                    },
+                ],
+            },
+            {
+                "title": "People",
+                "separator": True,
+                "items": [
+                    {
+                        "title": "Users and roles",
+                        "icon": "badge",
+                        "link": reverse_lazy("admin:accounts_user_changelist"),
+                    },
+                    {
+                        "title": "Rewards accounts",
+                        "icon": "loyalty",
+                        "link": reverse_lazy("admin:accounts_rewardsaccount_changelist"),
+                    },
+                ],
+            },
+        ],
+    },
+}

@@ -1,0 +1,27 @@
+{# One row on the manage list. Archive/Restore swaps just this row (no jump to the top). #}
+<tr class="{% if not item.is_active %}opacity-60{% endif %}" data-testid="manage-item">
+  <td>
+    <div class="flex items-center gap-3">
+      <div class="h-12 w-12 rounded bg-base-200 overflow-hidden shrink-0">
+        {% if item.photo %}<img src="{{ item.photo.url }}" alt="" class="h-full w-full object-cover">{% endif %}
+      </div>
+      <a href="{% url 'menu:manage_item_edit' item.pk %}" class="font-medium link link-hover">{{ item.name }}</a>
+    </div>
+  </td>
+  <td class="text-sm" data-testid="prices">
+    {% for s in item.item_sizes.all %}{% if item.has_sizes %}{{ s.size.name }} {% endif %}${{ s.price }}{% if not forloop.last %} · {% endif %}{% empty %}<span class="text-error">No price</span>{% endfor %}
+  </td>
+  <td class="space-x-1">
+    {% if item.is_active %}<span class="badge badge-success badge-sm">Active</span>{% else %}<span class="badge badge-ghost badge-sm">Archived</span>{% endif %}
+    {% if item.is_sold_out %}<span class="badge badge-error badge-sm">Sold out</span>{% endif %}
+    {% if item.is_popular %}<span class="badge badge-secondary badge-sm">Popular</span>{% endif %}
+  </td>
+  <td class="text-right">
+    <div class="flex justify-end gap-1">
+      <a href="{% url 'menu:manage_item_edit' item.pk %}" class="btn btn-ghost btn-xs">Edit</a>
+      {% url 'menu:manage_item_archive' item.pk as archive_url %}
+      {% include "menu/manage/_archive_button.html" with thing=item url=archive_url %}
+      <a href="{% url 'menu:manage_item_delete' item.pk %}" class="btn btn-ghost btn-xs text-error">Delete</a>
+    </div>
+  </td>
+</tr>

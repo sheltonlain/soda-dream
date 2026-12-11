@@ -2,5 +2,25 @@
 {% block title %}Manage · Soda Dream{% endblock %}
 {% block content %}
 <h1 class="text-3xl font-bold mb-4">Manage</h1>
-<p>Admin management pages (menu items, add-ins, slot overrides, settings) are coming soon.</p>
+{% include "menu/manage/_nav.html" with active="home" %}
+<div class="grid gap-4 md:grid-cols-3">
+  <a href="{% url 'menu:manage_items' %}" class="card bg-base-100 shadow-sm hover:shadow-md">
+    <div class="card-body">
+      <h2 class="card-title">Menu items</h2>
+      <p class="opacity-70">Photos, descriptions, sizes and prices, allowed add-ins, popular flag, archive.</p>
+    </div>
+  </a>
+  <a href="{% url 'menu:manage_add_ins' %}" class="card bg-base-100 shadow-sm hover:shadow-md">
+    <div class="card-body">
+      <h2 class="card-title">Add-ins</h2>
+      <p class="opacity-70">Bases, flavors, and extras with their prices.</p>
+    </div>
+  </a>
+  <a href="{% url 'admin:index' %}" class="card bg-base-100 shadow-sm hover:shadow-md">
+    <div class="card-body">
+      <h2 class="card-title">Back office</h2>
+      <p class="opacity-70">Sizes, menu categories, add-in categories, reward items, store hours, and staff roles. Menu items and add-ins show there read-only.</p>
+    </div>
+  </a>
+</div>
 {% endblock %}

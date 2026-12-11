@@ -1,0 +1,7 @@
+{# Sub-navigation for the admin /manage/ pages. Pass `active`. #}
+<div role="tablist" class="tabs tabs-box mb-4 w-fit">
+  <a role="tab" href="{% url 'menu:manage_home' %}" class="tab {% if active == 'home' %}tab-active{% endif %}">Overview</a>
+  <a role="tab" href="{% url 'menu:manage_items' %}" class="tab {% if active == 'items' %}tab-active{% endif %}">Menu items</a>
+  <a role="tab" href="{% url 'menu:manage_add_ins' %}" class="tab {% if active == 'add_ins' %}tab-active{% endif %}">Add-ins</a>
+  <a role="tab" href="{% url 'admin:index' %}" class="tab">Back office ↗</a>
+</div>

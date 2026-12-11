@@ -2,7 +2,7 @@
 {% if added %}
   <div role="alert" class="alert alert-success mb-4" id="added-to-cart">
     <span>
-      Added {{ added.quantity }} × {{ item.name }} ({{ added.item_size.size.name }}){% for a in added.add_ins.all %}{% if forloop.first %} with {% elif forloop.last %} and {% else %}, {% endif %}{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% endfor %}.
+      Added {{ added.quantity }} × {{ item.name }}{% if added.item_size.size_label %} ({{ added.item_size.size_label }}){% endif %}{% for a in added.add_ins.all %}{% if forloop.first %} with {% elif forloop.last %} and {% else %}, {% endif %}{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% endfor %}.
     </span>
     <a href="{% url 'orders:cart' %}" class="btn btn-sm">View cart</a>
   </div>
@@ -21,6 +21,7 @@
       <div role="alert" class="alert alert-error">{{ form.non_field_errors|join:" " }}</div>
     {% endif %}
 
+    {% if item.has_sizes %}
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Size</legend>
       <div class="flex flex-wrap gap-2">
@@ -32,6 +33,9 @@
       </div>
       {% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
     </fieldset>
+    {% else %}
+      {% include "orders/_size_hidden.html" %}
+    {% endif %}
 
     {% include "orders/_add_in_fields.html" %}
 

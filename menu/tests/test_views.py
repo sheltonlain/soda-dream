@@ -90,3 +90,31 @@ def test_cards_show_sold_out_label_starting_price_and_badge_only_on_all_tab(clie
     assert "Old Cola" not in all_tab
     assert 'badge badge-ghost badge-sm">Sodas' in all_tab
     assert 'badge badge-ghost badge-sm">Sodas' not in sodas_tab
+
+
+def test_item_without_sizes_hides_the_size_choice_but_still_adds(client, db):
+    from accounts.tests.factories import VerifiedCustomerFactory
+    from menu.models import Size
+    from menu.tests.factories import MenuItemFactory, MenuItemSizeFactory
+    from orders.models import Order
+
+    cookie = MenuItemFactory(name="Sugar Cookie", has_sizes=False)
+    one = MenuItemSizeFactory(item=cookie, size=Size.objects.one_size())
+    maya = VerifiedCustomerFactory()
+    client.force_login(maya)
+    url = reverse("menu:item", args=[cookie.slug])
+
+    html = client.get(url).content.decode()
+    client.post(url, {"size": one.pk, "quantity": 2})
+
+    assert "Regular" not in html and ">Size<" not in html
+    assert f'type="hidden" name="size" value="{one.pk}"' in html
+    assert Order.existing_cart(maya).items.get().item_size == one
+    assert "Regular" not in client.get(reverse("orders:cart")).content.decode()
+    assert one.size_label == ""
+
+
+def test_size_label_names_drink_sizes(db):
+    from menu.tests.factories import MenuItemSizeFactory, SizeFactory
+
+    assert MenuItemSizeFactory(size=SizeFactory(name="Large")).size_label == "Large"

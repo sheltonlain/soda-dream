@@ -1,9 +1,10 @@
 from django.contrib import admin
+from unfold.admin import ModelAdmin, TabularInline
 
 from .models import GiftCard, GiftCardTransaction, Payment
 
 
-class ReadOnlyAdmin(admin.ModelAdmin):
+class ReadOnlyAdmin(ModelAdmin):
     """View only: balances and payments change only through model methods that also write the ledger."""
 
     def has_add_permission(self, request):
@@ -16,7 +17,7 @@ class ReadOnlyAdmin(admin.ModelAdmin):
         return False
 
 
-class GiftCardTransactionInline(admin.TabularInline):
+class GiftCardTransactionInline(TabularInline):
     model = GiftCardTransaction
     extra = 0
     can_delete = False

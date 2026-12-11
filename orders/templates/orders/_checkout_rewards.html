@@ -14,7 +14,7 @@
         {% for row in reward_lines %}
           {% with line=row.line %}
           <li class="rounded-box border border-base-300 p-3" data-testid="reward-line">
-            <div class="font-medium text-sm">{{ line.item_size.item.name }} <span class="opacity-70">· {{ line.item_size.size.name }}</span></div>
+            <div class="font-medium text-sm">{{ line.item_size.item.name }} {% if line.item_size.size_label %}<span class="opacity-70">· {{ line.item_size.size_label }}</span>{% endif %}</div>
             {% if line.reward_item %}
               <form method="post" action="{% url 'orders:checkout_reward_remove' line.pk %}"
                     hx-post="{% url 'orders:checkout_reward_remove' line.pk %}" hx-target="#checkout-rewards" hx-swap="outerHTML"

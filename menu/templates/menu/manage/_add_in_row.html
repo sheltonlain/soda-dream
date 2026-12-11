@@ -1,0 +1,17 @@
+{# One row on the manage list. Archive/Restore swaps just this row (no jump to the top). #}
+<tr class="{% if not add_in.is_active %}opacity-60{% endif %}" data-testid="manage-add-in">
+  <td><a href="{% url 'menu:manage_add_in_edit' add_in.pk %}" class="font-medium link link-hover">{{ add_in.name }}</a></td>
+  <td>${{ add_in.price }}</td>
+  <td class="space-x-1">
+    {% if add_in.is_active %}<span class="badge badge-success badge-sm">Active</span>{% else %}<span class="badge badge-ghost badge-sm">Archived</span>{% endif %}
+    {% if add_in.is_sold_out %}<span class="badge badge-error badge-sm">Sold out</span>{% endif %}
+  </td>
+  <td class="text-right">
+    <div class="flex justify-end gap-1">
+      <a href="{% url 'menu:manage_add_in_edit' add_in.pk %}" class="btn btn-ghost btn-xs">Edit</a>
+      {% url 'menu:manage_add_in_archive' add_in.pk as archive_url %}
+      {% include "menu/manage/_archive_button.html" with thing=add_in url=archive_url %}
+      <a href="{% url 'menu:manage_add_in_delete' add_in.pk %}" class="btn btn-ghost btn-xs text-error">Delete</a>
+    </div>
+  </td>
+</tr>

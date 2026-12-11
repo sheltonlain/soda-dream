@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ object.name }} · Manage · Soda Dream{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow max-w-lg mx-auto mt-8">
+  <div class="card-body gap-3">
+    <h1 class="card-title text-2xl">Delete {{ object.name }}?</h1>
+    <p>This removes it for good. Anything that has been ordered can't be deleted (it would break order history), so archive it instead.</p>
+    <div class="flex gap-2">
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-error">Delete</button>
+      </form>
+      <a href="{{ edit_url }}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

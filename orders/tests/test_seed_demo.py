@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from accounts.models import RewardsAccount, User
-from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize
+from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize, Size
 from menu.queries import menu_items
 from orders.management.commands.seed_demo import (
     BOARD_ORDERS,
@@ -32,6 +32,11 @@ def test_seed_demo_builds_a_browsable_menu_and_is_safe_to_rerun():
     assert MenuCategory.objects.filter(name="Build Your Own").exists()
     assert menu_items().count() > 12  # enough for a second page
     assert MenuItem.objects.filter(is_sold_out=True).exists()
+    # Treats have one price in the hidden one size; drinks have a price for every drink size.
+    cookie = MenuItem.objects.get(name="Sugar Cookie")
+    assert not cookie.has_sizes and [r.size.is_one_size for r in cookie.item_sizes.all()] == [True]
+    fizz = MenuItem.objects.get(name="Cherry Limeade")
+    assert fizz.has_sizes and fizz.item_sizes.count() == Size.objects.drink_sizes().count()
 
     call_command("seed_demo")
     assert (MenuCategory.objects.count(), MenuItem.objects.count(), MenuItemSize.objects.count()) == counts

@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import F
 from django.urls import reverse
 from django.utils.text import slugify
 
@@ -20,15 +21,42 @@ class MenuCategory(models.Model):
         return self.name
 
 
+class SizeQuerySet(models.QuerySet):
+    def drink_sizes(self):
+        """The active sizes every drink is offered in (Small, Medium, Large)."""
+        return self.filter(is_active=True, is_one_size=False)
+
+    def one_size(self):
+        """The hidden single size that items without sizes (treats) are priced in. Created if missing."""
+        size, _ = self.get_or_create(is_one_size=True, defaults={"name": ONE_SIZE_NAME, "display_order": 999})
+        return size
+
+
+ONE_SIZE_NAME = "Regular"
+
+
 class Size(models.Model):
-    """A shared size list (Small, Medium, ...). Archive with is_active instead of deleting."""
+    """A shared size list (Small, Medium, ...). Archive with is_active instead of deleting.
+
+    One row is the "one size" (Regular): items without sizes are priced in it, since every order line needs a size.
+    """
 
     name = models.CharField(max_length=30, unique=True)
     display_order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
+    is_one_size = models.BooleanField(
+        default=False, help_text="The single size used by items without sizes (treats). Only one size can have it."
+    )
+
+    objects = SizeQuerySet.as_manager()
 
     class Meta:
         ordering = ["display_order", "name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["is_one_size"], condition=models.Q(is_one_size=True), name="only_one_one_size"
+            ),
+        ]
 
     def __str__(self):
         return self.name
@@ -125,6 +153,9 @@ class MenuItem(SoldOutMixin, models.Model):
     is_sold_out = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True, help_text="Uncheck to archive the item.")
     is_popular = models.BooleanField(default=False)
+    has_sizes = models.BooleanField(
+        default=True, help_text="Drinks come in every size, each with its own price. Treats have one price."
+    )
     sizes = models.ManyToManyField(Size, through="MenuItemSize", related_name="menu_items")
     allowed_add_in_categories = models.ManyToManyField(
         AddInCategory, blank=True, related_name="menu_items", help_text="Add-in groups customers can pick from."
@@ -195,6 +226,13 @@ class MenuItem(SoldOutMixin, models.Model):
         if errors:
             raise ValidationError(errors)
 
+    def make_room_in_category(self):
+        """If another item in the category already has this position, shift it and the ones after it down one,
+        so this item takes the position instead of tying with it."""
+        siblings = MenuItem.objects.filter(category_id=self.category_id).exclude(pk=self.pk)
+        if siblings.filter(display_order=self.display_order).exists():
+            siblings.filter(display_order__gte=self.display_order).update(display_order=F("display_order") + 1)
+
     def _unique_slug(self):
         base = slugify(self.name)[:80] or "item"
         slug, n = base, 2
@@ -220,10 +258,21 @@ class MenuItemSize(models.Model):
     def __str__(self):
         return f"{self.item} ({self.size}) ${self.price}"
 
+    @property
+    def size_label(self):
+        """The size to show on carts, tickets, and receipts: blank for the hidden one size (treats)."""
+        return "" if self.size.is_one_size else self.size.name
+
+    @property
+    def has_been_ordered(self):
+        """True once any order line (even a cart line) points here. Then it can't be deleted (PROTECT)."""
+        return self.pk is not None and self.order_items.exists()
+
     def ensure_orderable(self):
         """Raise ValidationError unless this item can be ordered in this size right now."""
         if not self.item.is_available or not self.size.is_active:
-            raise ValidationError(f"{self.item.name} ({self.size.name}) is no longer on the menu.")
+            size = f" ({self.size_label})" if self.size_label else ""
+            raise ValidationError(f"{self.item.name}{size} is no longer on the menu.")
         if self.item.is_sold_out:
             raise ValidationError(f"Sorry, {self.item.name} is sold out.")
 

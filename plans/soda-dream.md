@@ -413,11 +413,11 @@ Custom admin pages under `/manage/menu-items/` and `/manage/add-ins/`: create an
 
 ### Acceptance criteria
 
-- [ ] Only admins can reach `/manage/` pages; employees get 403.
-- [ ] Deleting an ordered item fails with PROTECT and the UI offers archive instead; never-ordered items can be deleted.
-- [ ] Archived items disappear from the menu and POS but remain on past receipts.
-- [ ] Sizes formset requires at least one size; slug is generated on create and unchanged on rename.
-- [ ] Photo upload works and displays on the menu.
+- [x] Only admins can reach `/manage/` pages; employees get 403.
+- [x] Deleting an ordered item fails with PROTECT and the UI offers archive instead; never-ordered items can be deleted.
+- [x] Archived items disappear from the menu and POS but remain on past receipts.
+- [x] Sizes formset requires at least one size; slug is generated on create and unchanged on rename.
+- [x] Photo upload works and displays on the menu.
 
 ---
 

@@ -192,7 +192,7 @@ ALLOWED_ADD_INS = {
 }
 
 # (category, [(name, description, prices by size, sold out, popular)]). Drinks list Small/Medium/Large prices;
-# food has a single "Regular" price.
+# food (has_sizes off) has a single price in the hidden one size, "Regular".
 MENU = [
     (
         "Signature Sodas",
@@ -587,12 +587,14 @@ class Command(BaseCommand):
     def seed_menu(self):
         add_in_categories = self.seed_add_ins()
         sizes = {name: SizeFactory(name=name, display_order=i) for i, name in enumerate(DRINK_SIZES)}
-        sizes["Regular"] = SizeFactory(name="Regular", display_order=len(DRINK_SIZES))
+        sizes["Regular"] = SizeFactory(name="Regular", display_order=len(DRINK_SIZES), is_one_size=True)
 
         for cat_order, (cat_name, items) in enumerate(MENU):
             category = MenuCategoryFactory(name=cat_name, display_order=cat_order)
             for item_order, (name, description, prices, sold_out, popular) in enumerate(items):
+                has_sizes = len(prices) == len(DRINK_SIZES)
                 item = MenuItemFactory(
+                    has_sizes=has_sizes,
                     name=name,
                     category=category,
                     description=description,
@@ -603,6 +605,6 @@ class Command(BaseCommand):
                 item.allowed_add_in_categories.set(
                     [add_in_categories[name] for name in ALLOWED_ADD_INS.get(cat_name, [])]
                 )
-                size_names = DRINK_SIZES if len(prices) == len(DRINK_SIZES) else ["Regular"]
+                size_names = DRINK_SIZES if has_sizes else ["Regular"]
                 for size_name, price in zip(size_names, prices, strict=True):
                     MenuItemSizeFactory(item=item, size=sizes[size_name], price=Decimal(price))

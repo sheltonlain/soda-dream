@@ -1,15 +1,16 @@
 from django.contrib import admin
+from unfold.admin import ModelAdmin, TabularInline
 
 from .models import Order, OrderItem, OrderItemAddIn, OrderStatusChange, SlotOverride, StoreHours, StoreSettings
 
 
-class OrderItemInline(admin.TabularInline):
+class OrderItemInline(TabularInline):
     model = OrderItem
     extra = 0
     raw_id_fields = ("item_size",)
 
 
-class OrderStatusChangeInline(admin.TabularInline):
+class OrderStatusChangeInline(TabularInline):
     model = OrderStatusChange
     extra = 0
     can_delete = False
@@ -21,7 +22,7 @@ class OrderStatusChangeInline(admin.TabularInline):
 
 
 @admin.register(Order)
-class OrderAdmin(admin.ModelAdmin):
+class OrderAdmin(ModelAdmin):
     """Uses the default manager (all_objects), so carts are visible here for debugging."""
 
     list_display = ("pk", "customer_name", "placed_by", "status", "order_type", "pickup_time", "total", "created_at")
@@ -34,7 +35,7 @@ class OrderAdmin(admin.ModelAdmin):
 
 
 @admin.register(OrderItemAddIn)
-class OrderItemAddInAdmin(admin.ModelAdmin):
+class OrderItemAddInAdmin(ModelAdmin):
     """Read-mostly view of add-ins on order lines, for debugging."""
 
     list_display = ("order_item", "add_in", "quantity", "unit_price", "free_quantity")
@@ -42,12 +43,12 @@ class OrderItemAddInAdmin(admin.ModelAdmin):
 
 
 @admin.register(StoreHours)
-class StoreHoursAdmin(admin.ModelAdmin):
+class StoreHoursAdmin(ModelAdmin):
     list_display = ("day_of_week", "open_time", "close_time", "max_orders_per_slot")
 
 
 @admin.register(SlotOverride)
-class SlotOverrideAdmin(admin.ModelAdmin):
+class SlotOverrideAdmin(ModelAdmin):
     """Overlaps are rejected by SlotOverride.clean(). Custom pages arrive in Phase 22."""
 
     list_display = ("date", "start_time", "end_time", "max_orders", "reason", "created_by")
@@ -61,7 +62,7 @@ class SlotOverrideAdmin(admin.ModelAdmin):
 
 
 @admin.register(StoreSettings)
-class StoreSettingsAdmin(admin.ModelAdmin):
+class StoreSettingsAdmin(ModelAdmin):
     """A single row: it can be edited but not added twice or deleted."""
 
     list_display = ("__str__", "tax_rate", "min_lead_minutes", "upcoming_window_minutes", "default_slot_capacity")

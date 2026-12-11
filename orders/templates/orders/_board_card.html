@@ -25,7 +25,7 @@
       {% for line in order.items.all %}
         <li>
           {% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}
-          <span class="opacity-70">({{ line.item_size.size.name }})</span>
+          {% if line.item_size.size_label %}<span class="opacity-70">({{ line.item_size.size_label }})</span>{% endif %}
           {% if line.add_ins.all %}
             <div class="text-xs opacity-70 ml-3">
               + {% for a in line.add_ins.all %}{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}

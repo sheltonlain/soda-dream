@@ -53,7 +53,8 @@ def menu_item(request, slug):
             except ValidationError as e:
                 form.add_error(None, e)
         if added and not request.htmx:
-            messages.success(request, f"Added {added.quantity} × {item.name} ({added.item_size.size.name}).")
+            size = f" ({added.item_size.size_label})" if added.item_size.size_label else ""
+            messages.success(request, f"Added {added.quantity} × {item.name}{size}.")
             return redirect("orders:cart")
         if added:
             form = CartLineForm(item)  # fresh form, ready to add another
@@ -87,7 +88,7 @@ def sold_out_toggle(request, pk, model):
 
 
 class ManageHomeView(RoleRequiredMixin, TemplateView):
-    """Admin management area. Placeholder until Phase 21."""
+    """Admin management home: links to the menu item and add-in pages and Django admin."""
 
     allowed_roles = ADMIN_ROLES
     template_name = "menu/manage_home.html"

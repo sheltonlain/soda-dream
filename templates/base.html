@@ -22,7 +22,7 @@
         <a href="{% url 'menu:sold_out' %}" class="btn btn-ghost btn-sm">Sold out</a>
         {% if user.role == "admin" %}
           <a href="{% url 'menu:manage_home' %}" class="btn btn-ghost btn-sm">Manage</a>
-          <a href="{% url 'admin:index' %}" class="btn btn-ghost btn-sm">Django admin</a>
+          <a href="{% url 'admin:index' %}" class="btn btn-ghost btn-sm">Back office</a>
         {% endif %}
       {% else %}
         <a href="{% url 'menu:index' %}" class="btn btn-ghost btn-sm">Menu</a>

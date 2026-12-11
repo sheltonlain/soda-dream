@@ -7,7 +7,7 @@
         <li class="flex justify-between gap-3 py-2">
           <div>
             <span class="font-semibold">{% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}</span>
-            <span class="text-sm opacity-70">· {{ line.item_size.size.name }} ${{ line.base_price }}</span>
+            <span class="text-sm opacity-70">· {% if line.item_size.size_label %}{{ line.item_size.size_label }} {% endif %}${{ line.base_price }}</span>
             {% if line.add_ins.all %}
               <ul class="text-xs opacity-70">
                 {% for a in line.add_ins.all %}

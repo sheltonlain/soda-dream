@@ -21,7 +21,7 @@
                class="block text-left w-full hover:bg-base-200 rounded p-1 -m-1">
               <div class="font-medium">
                 {% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}
-                <span class="opacity-60">{{ line.item_size.size.name }}</span>
+                {% if line.item_size.size_label %}<span class="opacity-60">{{ line.item_size.size_label }}</span>{% endif %}
                 <span class="text-xs opacity-40">✎ edit</span>
               </div>
               {% if line.add_ins.all %}

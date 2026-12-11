@@ -1,0 +1,49 @@
+{# One form field styled with DaisyUI. Pass `field`. #}
+{% with wt=field.widget_type %}
+{% if wt == "checkbox" %}
+  <label class="label cursor-pointer justify-start gap-3">
+    <input type="checkbox" name="{{ field.html_name }}" id="{{ field.id_for_label }}" class="checkbox checkbox-primary" {% if field.value %}checked{% endif %}>
+    <span class="label-text">{{ field.label }}</span>
+  </label>
+  {% if field.help_text %}<p class="text-xs opacity-60 -mt-1 ml-9">{{ field.help_text }}</p>{% endif %}
+{% else %}
+  <div class="form-control">
+    <label class="label" for="{{ field.id_for_label }}"><span class="label-text font-medium">{{ field.label }}</span></label>
+    {% if wt == "select" %}
+      <select name="{{ field.html_name }}" id="{{ field.id_for_label }}" class="select select-bordered w-full {% if field.errors %}select-error{% endif %}">
+        {% for choice in field %}{{ choice.tag }}{% endfor %}
+      </select>
+    {% elif wt == "checkboxselectmultiple" %}
+      <div class="flex flex-wrap gap-x-6 gap-y-1">
+        {% for choice in field %}
+          <label class="label cursor-pointer justify-start gap-2">
+            <input type="checkbox" name="{{ choice.data.name }}" value="{{ choice.data.value }}" class="checkbox checkbox-sm" {% if choice.data.selected %}checked{% endif %}>
+            <span class="label-text">{{ choice.choice_label }}</span>
+          </label>
+        {% empty %}
+          <span class="text-sm opacity-60">None set up yet.</span>
+        {% endfor %}
+      </div>
+    {% elif wt == "textarea" %}
+      <textarea name="{{ field.html_name }}" id="{{ field.id_for_label }}" rows="3" class="textarea textarea-bordered w-full {% if field.errors %}textarea-error{% endif %}">{{ field.value|default:'' }}</textarea>
+    {% elif wt == "clearablefile" %}
+      {% if field.value %}
+        <div class="flex items-center gap-3 mb-2">
+          <img src="{{ field.value.url }}" alt="Current photo" class="h-16 w-16 rounded object-cover">
+          <label class="label cursor-pointer gap-2">
+            <input type="checkbox" name="{{ field.html_name }}-clear" id="{{ field.html_name }}-clear_id" class="checkbox checkbox-sm">
+            <span class="label-text">Remove photo</span>
+          </label>
+        </div>
+      {% endif %}
+      <input type="file" name="{{ field.html_name }}" id="{{ field.id_for_label }}" accept="image/*" class="file-input file-input-bordered w-full">
+    {% else %}
+      <input type="{% if wt == 'number' %}number{% else %}text{% endif %}" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+             value="{{ field.value|default_if_none:'' }}" {% if wt == 'number' %}step="any" min="0"{% endif %}
+             class="input input-bordered w-full {% if field.errors %}input-error{% endif %}">
+    {% endif %}
+    {% if field.help_text %}<span class="label-text-alt opacity-60 mt-1">{{ field.help_text }}</span>{% endif %}
+  </div>
+{% endif %}
+{% for error in field.errors %}<span class="text-error text-sm">{{ error }}</span>{% endfor %}
+{% endwith %}

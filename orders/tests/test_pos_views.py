@@ -444,3 +444,21 @@ def test_clear_ticket_shows_once_anything_is_on_the_ticket(client, employee):
     assert 'data-testid="pos-clear"' not in client.get(POS).content.decode()  # nothing to clear yet
     Order.pos_draft_for(employee).set_rewards_account(RewardsAccountFactory(), by=employee)
     assert 'data-testid="pos-clear"' in client.get(POS).content.decode()
+
+
+def test_picker_for_an_item_without_sizes_hides_the_size_choice(client, employee):
+    from menu.models import Size
+    from menu.tests.factories import MenuItemFactory, MenuItemSizeFactory
+
+    treat = MenuItemFactory(name="Dream Treat", has_sizes=False)
+    one = MenuItemSizeFactory(item=treat, size=Size.objects.one_size())
+    extras = AddInCategoryFactory(name="Extras")
+    AddInFactory(category=extras, name="Sprinkles")
+    treat.allowed_add_in_categories.add(extras)  # add-ins open the picker
+    client.force_login(employee)
+
+    html = client.get(item_url(treat), **HTMX).content.decode()
+
+    assert "Sprinkles" in html
+    assert "Regular" not in html and 'aria-label="Size"' not in html
+    assert f'type="hidden" name="size" value="{one.pk}"' in html

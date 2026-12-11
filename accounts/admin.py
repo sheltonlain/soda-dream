@@ -1,11 +1,25 @@
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.admin import GroupAdmin, UserAdmin
+from django.contrib.auth.models import Group
+from unfold.admin import ModelAdmin, TabularInline
+from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
 from .models import PointsTransaction, RewardsAccount, User
 
+# Re-register Group with Unfold's styling.
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class SodaDreamGroupAdmin(GroupAdmin, ModelAdmin):
+    pass
+
 
 @admin.register(User)
-class SodaDreamUserAdmin(UserAdmin):
+class SodaDreamUserAdmin(UserAdmin, ModelAdmin):
+    form = UserChangeForm
+    add_form = UserCreationForm
+    change_password_form = AdminPasswordChangeForm
     list_display = ("username", "email", "first_name", "last_name", "role", "is_active")
     list_filter = ("role", "is_active")
     search_fields = ("username", "email", "first_name", "last_name", "phone")
@@ -25,7 +39,7 @@ class SodaDreamUserAdmin(UserAdmin):
     add_fieldsets = ((None, {"classes": ("wide",), "fields": ("username", "email", "role", "password1", "password2")}),)
 
 
-class PointsTransactionInline(admin.TabularInline):
+class PointsTransactionInline(TabularInline):
     model = PointsTransaction
     extra = 0
     can_delete = False
@@ -38,7 +52,7 @@ class PointsTransactionInline(admin.TabularInline):
 
 
 @admin.register(RewardsAccount)
-class RewardsAccountAdmin(admin.ModelAdmin):
+class RewardsAccountAdmin(ModelAdmin):
     list_display = ("__str__", "name", "user", "points_balance", "created_at")
     search_fields = ("phone", "name", "user__username", "user__email", "user__first_name", "user__last_name")
     readonly_fields = ("points_balance", "created_at")

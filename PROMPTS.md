@@ -28,6 +28,58 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 21: admin menu management
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 21
+2. yes, go ahead with those three
+3. yes, make it pass
+4. yes, move on to behavior #3
+5. yes, make it pass
+6. yes, move on to behavior #1
+7. yes, make it pass
+8. yes, go ahead with the rest of the phase
+9. The UI is weird for the dropdown under Size. Also, should treats have sizes as a requirement? Do our others? I
+   don't think they do. I tried to add a cookie and I had to select a size. I think that all treats should be
+   without a size, and all of the drinks should automatically have every size we offer. Also what is the display
+   order box for? When I click arhive and restore the page should not jump to the top. Let's rename Django admin to
+   something that makes more sense for this project.
+10. (Answers to four questions) Per-item toggle for drink/treat; "relabel and default to beginning since they are
+    new" for display order; "Back office" as the new name; view-only menu items in Django admin with a link to
+    Manage.
+11. yes, make them pass and hide the Regular radio
+12. Let's make an easy way to get back to the main site from the Django admin. And yes to hiding the old regular
+    sizes for treats. Everything passes.
+13. everything passes, go ahead with the acceptance criteria
+14. Yes to both
+
+### Summary
+- **Outcome:** Admin-only `/manage/menu-items/` and `/manage/add-ins/` pages (generic class-based views in
+  `menu/manage_views.py`): lists that include archived items, create/edit, Archive/Restore that swaps just the row
+  over HTMX, and a delete that catches `ProtectedError` and sends the admin to the edit page with "has been
+  ordered… Archive it instead." Pricing was redesigned mid-phase: `MenuItem.has_sizes` (drinks get a required price
+  for every `Size.objects.drink_sizes()`, treats get one price in a hidden `Size.objects.one_size()`, "Regular"),
+  with a migration that marks the existing treats, and `MenuItemSize.size_label` hides "Regular" on the item page,
+  POS picker, cart, checkout, receipts, board, and POS ticket. Display order became "Menu position", defaulting new
+  items to first (`make_room_in_category` moves the others down). Django admin was restyled with django-unfold
+  0.112.0 (supports Django 6.1), renamed "Back office", given links back to the site, and shows menu items and
+  add-ins read-only with an "Edit on Manage page" link. Three behaviors were built test-first (delete refused for
+  ordered items; drinks need every size's price / treats one price; an ordered item can't switch between sizes and
+  one price). 447 tests pass; all five acceptance criteria are ticked.
+- **Deviations:** The first build kept a size-dropdown formset ("at least one size", "can't remove an ordered
+  size"). After the user's manual check, two approved TDD tests were rewritten and re-approved to match the new
+  drink/treat pricing. The user picked a per-item "Has sizes" toggle over the recommended category setting, and
+  "default to beginning" over the recommended "default to end" for new items' position. Criterion 4 still says
+  "sizes formset"; it was ticked against the stricter replacement rule, and its wording was left for the user to
+  decide. A pre-existing gap was noted but not fixed: receipts read the live item name, so renaming an item
+  changes past receipts.
+- **Sideways:** Two Bash commands ran a bare `python -`, which opened an interactive REPL and hung until stopped;
+  later edits used `uv run python`. A heredoc saved a `×` in the Windows codepage, breaking test collection; it
+  was rewritten as ASCII. The first admin "no sizes" test expected the shared message, but Django admin's
+  `min_num` made the blank row required first; the test was changed to delete the last size instead. A
+  stray debug loop in the field template and the DaisyUI 4 class `tabs-boxed` (the project uses DaisyUI 5) were
+  caught while reviewing.
+
 ## 2026-12-10 — Implemented phase 19: customer gift card wallet
 
 ### Prompts
