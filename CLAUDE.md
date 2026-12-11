@@ -43,6 +43,7 @@ Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) 
 - Save checkout choices on the cart order, not in the session. Placing an order must be safe to run twice (reload, double-click) and must never charge for an order that can't be placed.
 - After a card charge, place the order only through `orders.services.complete_card_payment` (verifies the payment, refunds if placement fails).
 - With no Stripe keys, gift-card-only checkout must still work.
+- At the counter any gift card with a balance works by code; online it must be claimed first.
 - Webhooks and real SMS are out of scope on purpose (SMS prints to the console).
 
 ## Workflow

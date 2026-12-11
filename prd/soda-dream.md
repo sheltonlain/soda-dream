@@ -158,7 +158,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 
 ### Data model (20 models; key fields and rules)
 - **User:** role; phone verification fields (verified-at timestamp, hashed code, code expiry, attempt count).
-- **RewardsAccount:** unique phone number; optional one-to-one link to User (set to null if the user is deleted); saved points balance. Employees can create one with just a phone number.
+- **RewardsAccount:** unique phone number; optional walk-in name; optional one-to-one link to User (set to null if the user is deleted); saved points balance. Employees can create one with just a phone number (and optionally a name).
 - **MenuCategory:** name, display order, active flag. Includes a "Build Your Own" category.
 - **MenuItem:** category; description; photo; sold-out flag; active (archive) flag; popular flag; many-to-many to the add-in categories it allows.
 - **Size:** a shared list with display order. **MenuItemSize:** a through model (item, size, price). Order lines point at a MenuItemSize.
@@ -253,3 +253,4 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - Be upfront in the project write-up that SMS delivery is simulated and that webhooks are deliberately left out as a stretch goal (unless built), so graders read them as decisions rather than gaps.
 - Admin screens split between custom pages and Django admin can move later without changing models or validation, because the rules live in model `clean()` methods and shared forms.
 - Changed during Phase 7 (2026-12-09): pickup booking was widened from today only to today or tomorrow, so customers can order after hours for the next morning. Sold-out labels drop "today".
+- Changed during Phase 18 (2026-12-10): RewardsAccount gained an optional walk-in name, so staff can confirm who they're redeeming points for. Staff can enter it when creating the account or edit it on the POS, and the first in-store order fills it in from the ticket's name if it's blank (an existing name is never overwritten automatically). Once the account links to an online account, that account's name is shown instead.

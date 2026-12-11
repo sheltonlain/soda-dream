@@ -39,8 +39,8 @@ class PointsTransactionInline(admin.TabularInline):
 
 @admin.register(RewardsAccount)
 class RewardsAccountAdmin(admin.ModelAdmin):
-    list_display = ("__str__", "user", "points_balance", "created_at")
-    search_fields = ("phone", "user__username", "user__email", "user__first_name", "user__last_name")
+    list_display = ("__str__", "name", "user", "points_balance", "created_at")
+    search_fields = ("phone", "name", "user__username", "user__email", "user__first_name", "user__last_name")
     readonly_fields = ("points_balance", "created_at")
     autocomplete_fields = ("user",)
     inlines = [PointsTransactionInline]

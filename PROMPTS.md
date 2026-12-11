@@ -28,6 +28,59 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 18: POS rewards and gift cards
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 18
+2. go ahead
+3. go ahead
+4. go ahead
+5. go ahead
+6. go ahead
+7. go ahead
+8. go ahead
+9. Is there a way that we can save the customer's name on a walk in account?
+10. go ahead
+11. Relist the entire manual verification for this phase
+12. When I update the name or remove the accout, the name for the order does not update or go away. Some of the
+    prices on the item cards on this page are not displaying correctly (cherry limeade specifically). Let's make it
+    so that you can also add a note to any of the treats when they are added to the ticket. In step 26, the points
+    balance still shows zero. Where is the clear ticket button for step 29? I cannot find it
+13. they pass, move on to the acceptance criteria
+14. Are the updates to CLAUDE necessary?
+15. add just the gift card line
+16. yes, update PROMPTS.md then commit and push
+
+### Summary
+- **Outcome:** The POS links a rewards account by phone. `accounts.services.find_rewards_account` /
+  `create_rewards_account` are staff only, normalize the phone, and create walk-in accounts with no user. Linking
+  goes through `Order.set_rewards_account`, which removes rewards from the ticket when the account changes.
+  Ticket lines show only the rewards they qualify for, using `Order.reward_lines` (now shared with checkout).
+  A name reminder shows on the account panel, and each reward button asks for confirmation. Gift cards go on by
+  code with `Order.set_ticket_gift_card`: any card with a balance, claimed or not. The ticket shows the gift card
+  amount and the amount due. `create_in_store_order` now re-checks ticket rewards against a locked points balance,
+  redeems the gift card first, and takes cash or terminal only for the remainder (change worked out on that). It
+  spends points with the employee as created-by, all in one transaction. The completion screen shows points
+  redeemed, points left, and points to earn. Following the user's question, `RewardsAccount.name` was added
+  (migration 0004) with `display_name`; the linked user's name wins. Staff can enter it on create or edit it on
+  the panel. Send fills a blank name from the ticket and never overwrites an existing one. The ticket name follows
+  the account name until staff type their own. After the browser check: any ticket line, treats included, takes a
+  note through a note-only box, and Clear ticket is larger and shows once anything is on the ticket. The PRD data
+  model and Further Notes record the name field. `seed_demo` names the walk-in "Riley Walker" and adds a $5
+  counter gift card. CLAUDE.md gained one line on counter vs online gift card rules. TDD covered phone lookup or
+  create, rewards spent on Send, and gift card plus cash or terminal on Send. 398 tests pass.
+- **Deviations:** The user asked to save walk-in names, beyond the plan. Claude recommended an optional field,
+  never overwritten automatically, with a dated PRD note, and the user approved it. The user asked for the full
+  manual list to be relisted. Claude proposed two CLAUDE.md lines; when asked whether they were necessary, Claude
+  said only the gift card rule earned its place, and the user kept just that line. A Phase 23 README criterion
+  edit the user made in the plan was carried in this commit.
+- **Sideways:** One view test asserted an HTML-escaped apostrophe that was literal template text; the assertion
+  was fixed. In the browser: the ticket name didn't follow account renames or removal (fixed with a sync that
+  leaves typed names alone). POS item prices showed raw database values like `$2.95000000000000` and `$2.5`, a
+  Phase 17 bug fixed with `floatformat:2`. Treats had no quick way to take a note. The Clear button was hidden on
+  an empty ticket and too small to find. The "points still zero" report wasn't a bug: the database showed that
+  order still in Preparing (an earlier picked-up order had earned correctly), and advancing it fixed the balance.
+
 ## 2026-12-10 — Implemented phase 17: POS ticket with cash or terminal payment
 
 ### Prompts

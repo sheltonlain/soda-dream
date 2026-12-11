@@ -367,12 +367,12 @@ On the POS, the employee looks up a rewards account by phone, or creates one wit
 
 ### Acceptance criteria
 
-- [ ] Phone lookup finds an existing account or offers to create one; created accounts have no linked user.
-- [ ] Redemption writes a PointsTransaction with the employee as created-by and is deducted on Send.
-- [ ] Ineligible lines can't take a reward.
-- [ ] Unclaimed and claimed gift cards work by code; balance and ledger update together on Send.
-- [ ] Gift card + cash and gift card + terminal combinations satisfy the payment-total rule.
-- [ ] The linked rewards account earns points when the order is picked up.
+- [x] Phone lookup finds an existing account or offers to create one; created accounts have no linked user.
+- [x] Redemption writes a PointsTransaction with the employee as created-by and is deducted on Send.
+- [x] Ineligible lines can't take a reward.
+- [x] Unclaimed and claimed gift cards work by code; balance and ledger update together on Send.
+- [x] Gift card + cash and gift card + terminal combinations satisfy the payment-total rule.
+- [x] The linked rewards account earns points when the order is picked up.
 
 ---
 
@@ -459,4 +459,5 @@ Finish `seed_demo`: a full menu (including Build Your Own and sold-out items), r
 - [ ] On a fresh database, one command produces a shop where every workflow in this plan can be tried.
 - [ ] Reset clears and re-seeds without errors; running twice without reset doesn't duplicate data.
 - [ ] Demo password comes from the environment; no secrets are committed.
-- [ ] README Demo section lists logins, the Stripe test card, the seeded gift card, and the documented gaps.
+- [ ] README Demo section lists logins, the Stripe test card, the seeded gift card, and the documented gaps. Steps to install, configure, migrate, load sample data, run the application, and run tests. Include demonstration account access.
+

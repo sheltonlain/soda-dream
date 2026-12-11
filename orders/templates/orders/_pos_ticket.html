@@ -1,13 +1,13 @@
-{# The ticket's lines and totals. data-ticket carries the total for the payment script. #}
+{# The ticket's lines, rewards, gift card, and totals. data-ticket carries what's left to pay for the payment script. #}
 {% with count=draft.item_count %}
-<div data-ticket data-total="{{ totals.total }}" data-count="{{ count }}" class="space-y-2">
+<div data-ticket data-total="{{ amount_due }}" data-count="{{ count }}" class="space-y-2">
   <div class="flex justify-between items-center">
     <h1 class="font-bold text-lg">Ticket #{{ draft.pk }}</h1>
-    {% if lines %}
+    {% if lines or account or gift_card or draft.customer_name %}
       <form method="post" action="{% url 'orders:pos_clear' %}"
-            onsubmit="return confirm('Clear ticket #{{ draft.pk }}? {{ count }} item{{ count|pluralize }} will be removed.')">
+            {% if lines %}onsubmit="return confirm('Clear ticket #{{ draft.pk }}? {{ count }} item{{ count|pluralize }} will be removed.')"{% endif %}>
         {% csrf_token %}
-        <button type="submit" class="btn btn-outline btn-error btn-xs" data-testid="pos-clear">Clear ticket</button>
+        <button type="submit" class="btn btn-outline btn-error btn-sm" data-testid="pos-clear">✕ Clear ticket</button>
       </form>
     {% endif %}
   </div>
@@ -31,6 +31,31 @@
               {% endif %}
               {% if line.note %}<div class="text-xs ml-2 italic bg-warning/30 inline-block px-1 rounded" data-testid="line-note">Note: {{ line.note }}</div>{% endif %}
             </a>
+            <a href="{% url 'orders:pos_line_note' line.pk %}" hx-get="{% url 'orders:pos_line_note' line.pk %}" hx-target="#pos-modal"
+               class="link link-hover text-xs opacity-70 ml-1" data-testid="pos-line-note">{% if line.note %}Edit note{% else %}+ Note{% endif %}</a>
+            {% if line.reward_item %}
+              <form method="post" action="{% url 'orders:pos_line_reward_remove' line.pk %}" class="flex items-center gap-1 mt-1"
+                    hx-post="{% url 'orders:pos_line_reward_remove' line.pk %}" hx-target="#pos-ticket">
+                {% csrf_token %}
+                <span class="badge badge-success badge-sm" data-testid="pos-applied-reward">{{ line.reward_item.name }} · {{ line.points_spent }} pts</span>
+                <button class="btn btn-ghost btn-xs text-error">Remove reward</button>
+              </form>
+            {% elif line.reward_options %}
+              <div class="flex flex-wrap gap-1 mt-1">
+                {% for option in line.reward_options %}
+                  <form method="post" action="{% url 'orders:pos_line_reward' line.pk %}"
+                        hx-post="{% url 'orders:pos_line_reward' line.pk %}" hx-target="#pos-ticket"
+                        hx-confirm="Redeem {{ option.reward.points_cost }} points from {{ account }}{% if account.display_name %} ({{ account.display_name }}){% endif %}? Check the customer's name first.">
+                    {% csrf_token %}
+                    <input type="hidden" name="reward" value="{{ option.reward.pk }}">
+                    <button class="btn btn-xs {% if option.affordable %}btn-primary btn-outline{% endif %}" data-testid="pos-reward-option"
+                            {% if not option.affordable %}disabled{% endif %}>
+                      {% if option.affordable %}Use {{ option.reward.name }} · {{ option.reward.points_cost }} pts{% else %}{{ option.reward.name }} · {{ option.needed }} more pts{% endif %}
+                    </button>
+                  </form>
+                {% endfor %}
+              </div>
+            {% endif %}
           </div>
           <div class="text-right shrink-0">
             <div class="font-semibold">${{ line.line_total }}</div>
@@ -57,10 +82,33 @@
   {% else %}
     <div class="text-center opacity-50 py-6 text-sm">No items yet. Tap an item on the left.</div>
   {% endif %}
+  <div class="text-sm border-t pt-2">
+    {% if gift_card %}
+      <form method="post" action="{% url 'orders:pos_gift_card_remove' %}" class="flex items-center gap-2"
+            hx-post="{% url 'orders:pos_gift_card_remove' %}" hx-target="#pos-ticket" data-testid="pos-gift-card">
+        {% csrf_token %}
+        <span class="flex-1">Gift card ••••{{ gift_card.last4 }} <span class="opacity-60">(balance ${{ gift_card.balance }})</span></span>
+        <button class="btn btn-ghost btn-xs text-error" aria-label="Remove gift card">✕</button>
+      </form>
+    {% else %}
+      <form method="post" action="{% url 'orders:pos_gift_card' %}" class="flex gap-1"
+            hx-post="{% url 'orders:pos_gift_card' %}" hx-target="#pos-ticket">
+        {% csrf_token %}
+        <input type="text" name="code" class="input input-sm flex-1" placeholder="Gift card code" aria-label="Gift card code"
+               autocomplete="off" required>
+        <button type="submit" class="btn btn-sm">Apply</button>
+      </form>
+    {% endif %}
+  </div>
   <div class="text-sm border-t pt-2 space-y-0.5">
     <div class="flex justify-between"><span>Subtotal</span><span>${{ totals.subtotal }}</span></div>
+    {% if totals.discount %}<div class="flex justify-between text-success"><span>Rewards</span><span data-testid="pos-discount">−${{ totals.discount }}</span></div>{% endif %}
     <div class="flex justify-between"><span>Tax</span><span>${{ totals.tax }}</span></div>
-    <div class="flex justify-between font-bold text-lg"><span>Total</span><span data-testid="pos-total">${{ totals.total }}</span></div>
+    <div class="flex justify-between font-bold{% if not gift_amount %} text-lg{% endif %}"><span>Total</span><span data-testid="pos-total">${{ totals.total }}</span></div>
+    {% if gift_amount %}
+      <div class="flex justify-between"><span>Gift card</span><span data-testid="pos-gift-amount">−${{ gift_amount }}</span></div>
+      <div class="flex justify-between font-bold text-lg"><span>Amount due</span><span data-testid="pos-amount-due">${{ amount_due }}</span></div>
+    {% endif %}
   </div>
 </div>
 {% endwith %}

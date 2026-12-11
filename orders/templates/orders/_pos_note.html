@@ -1,0 +1,5 @@
+{# Swapped into #pos-modal. Clicking the backdrop or pressing Escape closes it. #}
+<div class="modal modal-open" role="dialog" aria-modal="true" data-testid="pos-note">
+  <div class="modal-box max-w-md">{% include "orders/_pos_note_form.html" %}</div>
+  <div class="modal-backdrop" onclick="closePicker()"></div>
+</div>

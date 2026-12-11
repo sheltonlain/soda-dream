@@ -1,0 +1,7 @@
+{# The ticket's "Name for the order" field. Sent out-of-band (oob) when a rewards lookup fills it in. #}
+<label class="flex flex-col gap-1" id="pos-name-field"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <span class="text-xs font-bold uppercase opacity-60">Name for the order</span>
+  <input type="text" name="customer_name" id="pos-name" value="{{ draft.customer_name }}" maxlength="80"
+         class="input input-sm w-full" placeholder="Shown on the board" autocomplete="off"
+         hx-post="{% url 'orders:pos_name' %}" hx-trigger="input changed delay:500ms, change" hx-swap="none">
+</label>

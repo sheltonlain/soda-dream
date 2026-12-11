@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models, transaction
 
 PHONE_CODE_LIFETIME = timedelta(minutes=10)
@@ -19,6 +19,13 @@ def normalize_phone(value):
     if len(digits) != 10:
         raise ValidationError("Enter a 10-digit US phone number.")
     return digits
+
+
+def clean_account_name(name):
+    name = (name or "").strip()
+    if len(name) > RewardsAccount._meta.get_field("name").max_length:
+        raise ValidationError("Keep the name shorter.")
+    return name
 
 
 def format_phone(digits):
@@ -86,10 +93,14 @@ class User(AbstractUser):
 class RewardsAccount(models.Model):
     """Everything customer-owned hangs off this account, keyed by a unique phone number.
 
-    Walk-ins get one with only a phone number; it links to a User once they verify that phone.
+    Walk-ins get one with only a phone number (and optionally a name); it links to a User once they verify that
+    phone, and the User's name is shown from then on.
     """
 
     phone = models.CharField(max_length=10, unique=True)
+    name = models.CharField(
+        max_length=80, blank=True, help_text="A walk-in's name, so staff can confirm it before redeeming points."
+    )
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -108,6 +119,21 @@ class RewardsAccount(models.Model):
 
     def clean(self):
         self.phone = normalize_phone(self.phone)
+
+    @property
+    def display_name(self):
+        """Who this account belongs to: the online account's name once linked, else the walk-in name ("" if none)."""
+        if self.user_id:
+            return self.user.get_full_name() or self.user.get_username()
+        return self.name
+
+    def set_name(self, name, by):
+        """Staff save or correct a walk-in's name."""
+        if not by.is_employee_or_admin:
+            raise PermissionDenied
+        name = clean_account_name(name)
+        self.name = name
+        self.save(update_fields=["name"])
 
     @transaction.atomic
     def add_points(self, points, kind, created_by=None, order=None):

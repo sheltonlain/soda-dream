@@ -4,6 +4,7 @@ import math
 import secrets
 
 from django.contrib.auth.hashers import check_password, make_password
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
@@ -13,7 +14,9 @@ from .models import (
     PHONE_CODE_RESEND_WAIT,
     RewardsAccount,
     User,
+    clean_account_name,
     format_phone,
+    normalize_phone,
 )
 from .sms import send_sms
 
@@ -91,4 +94,25 @@ def _link_rewards_account(user):
     user.phone_code_expires_at = None
     user.phone_code_attempts = 0
     user.save(update_fields=["phone_verified_at", "phone_code_hash", "phone_code_expires_at", "phone_code_attempts"])
+    return account
+
+
+def find_rewards_account(phone, by):
+    """Staff look up a walk-in's rewards account by phone. Returns it, or None if the number has none."""
+    if not by.is_employee_or_admin:
+        raise PermissionDenied
+    return RewardsAccount.objects.filter(phone=normalize_phone(phone)).first()
+
+
+def create_rewards_account(phone, by, name=""):
+    """Staff create a rewards account with a phone number and an optional name (no linked user). It links to an
+    online account later, when that customer verifies the same phone."""
+    if not by.is_employee_or_admin:
+        raise PermissionDenied
+    phone = normalize_phone(phone)
+    name = clean_account_name(name)
+    with transaction.atomic():
+        account, created = RewardsAccount.objects.get_or_create(phone=phone, defaults={"name": name})
+    if not created:
+        raise ValidationError(f"{format_phone(phone)} already has a rewards account.")
     return account

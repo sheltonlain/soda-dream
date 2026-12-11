@@ -1,0 +1,13 @@
+{# A note for the maker on one POS ticket line (any item, food included). #}
+<form method="post" action="{% url 'orders:pos_line_note' line.pk %}" hx-post="{% url 'orders:pos_line_note' line.pk %}"
+      hx-target="#pos-modal" class="flex flex-col gap-3">
+  {% csrf_token %}
+  <h2 class="font-bold text-lg">Note for {{ line.item_size.item.name }}</h2>
+  {% if error %}<div role="alert" class="alert alert-error text-sm">{{ error }}</div>{% endif %}
+  <input type="text" name="note" value="{{ note }}" maxlength="60" class="input input-sm w-full" autofocus
+         placeholder="e.g. warmed up, nut allergy, cut in half" aria-label="Note" autocomplete="off">
+  <div class="flex gap-2 justify-end">
+    <a href="{% url 'orders:pos' %}" class="btn btn-ghost btn-sm" onclick="if (window.closePicker) { closePicker(); return false; }">Cancel</a>
+    <button type="submit" class="btn btn-primary btn-sm">Save note</button>
+  </div>
+</form>

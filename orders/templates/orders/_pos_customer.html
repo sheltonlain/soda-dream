@@ -1,0 +1,58 @@
+{# Rewards account for the ticket: phone lookup, "create account" when it isn't found, and the linked account. #}
+<div id="pos-customer" class="space-y-2">
+  <div class="text-xs font-bold uppercase opacity-60">Rewards</div>
+  {% if customer_error %}<div role="alert" class="alert alert-error alert-sm text-sm" data-testid="customer-error">{{ customer_error }}</div>{% endif %}
+  {% if account %}
+    <div class="rounded-box border border-base-300 p-2 text-sm flex items-start gap-2" data-testid="pos-account">
+      <div class="flex-1">
+        <div class="font-semibold">{{ account }} · <span data-testid="pos-points">{{ account.points_balance }}</span> pts</div>
+        <div class="text-xs opacity-70" data-testid="pos-account-name">
+          {% if account.user %}{{ account.display_name }} · online account{% else %}{{ account.display_name|default:"No name yet" }} · walk-in{% endif %}
+        </div>
+        {% if not account.user %}
+          <details class="text-xs mt-1">
+            <summary class="link opacity-70">Edit name</summary>
+            <form method="post" action="{% url 'orders:pos_rewards_name' %}" class="flex gap-1 mt-1"
+                  hx-post="{% url 'orders:pos_rewards_name' %}" hx-target="#pos-customer" hx-swap="outerHTML">
+              {% csrf_token %}
+              <input type="text" name="name" value="{{ account.name }}" maxlength="80" class="input input-xs flex-1"
+                     aria-label="Walk-in name" autocomplete="off">
+              <button type="submit" class="btn btn-xs">Save</button>
+            </form>
+          </details>
+        {% endif %}
+        <div class="text-xs mt-1 bg-warning/30 inline-block px-1 rounded" data-testid="confirm-name">
+          Ask the customer's name before redeeming points.
+        </div>
+      </div>
+      <form method="post" action="{% url 'orders:pos_rewards_unlink' %}"
+            hx-post="{% url 'orders:pos_rewards_unlink' %}" hx-target="#pos-customer" hx-swap="outerHTML">
+        {% csrf_token %}
+        <button class="btn btn-ghost btn-xs" aria-label="Remove rewards account">✕</button>
+      </form>
+    </div>
+  {% else %}
+    <form method="post" action="{% url 'orders:pos_rewards_lookup' %}" class="flex gap-1"
+          hx-post="{% url 'orders:pos_rewards_lookup' %}" hx-target="#pos-customer" hx-swap="outerHTML">
+      {% csrf_token %}
+      <input type="tel" name="phone" value="{{ not_found }}" class="input input-sm flex-1" placeholder="Customer phone"
+             aria-label="Customer phone" autocomplete="off" inputmode="tel" required>
+      <button type="submit" class="btn btn-sm">Look up</button>
+    </form>
+    {% if not_found %}
+      <form method="post" action="{% url 'orders:pos_rewards_create' %}" class="flex items-center gap-2 text-sm"
+            hx-post="{% url 'orders:pos_rewards_create' %}" hx-target="#pos-customer" hx-swap="outerHTML"
+            data-testid="pos-not-found">
+        {% csrf_token %}
+        <input type="hidden" name="phone" value="{{ not_found }}">
+        <div class="flex-1 space-y-1">
+          <div>No rewards account for {{ not_found }}.</div>
+          <input type="text" name="name" value="{{ draft.customer_name }}" maxlength="80" class="input input-xs w-full"
+                 placeholder="Their name (optional)" aria-label="Name for the new account" autocomplete="off">
+        </div>
+        <button type="submit" class="btn btn-primary btn-outline btn-xs self-end">Create account</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% if name_prefilled %}{% include "orders/_pos_name.html" with oob=True %}{% endif %}

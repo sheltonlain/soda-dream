@@ -22,14 +22,12 @@
 
   {# Right: the live ticket. #}
   <aside class="lg:col-span-2 bg-base-100 rounded-box shadow-md p-4 space-y-3 lg:sticky lg:top-4 self-start">
-    <label class="flex flex-col gap-1">
-      <span class="text-xs font-bold uppercase opacity-60">Name for the order</span>
-      <input type="text" name="customer_name" id="pos-name" value="{{ draft.customer_name }}" maxlength="80"
-             class="input input-sm w-full" placeholder="Shown on the board" autocomplete="off"
-             hx-post="{% url 'orders:pos_name' %}" hx-trigger="input changed delay:500ms, change" hx-swap="none">
-    </label>
+    {% include "orders/_pos_name.html" %}
 
-    <div id="pos-ticket" class="space-y-3">{% include "orders/_pos_ticket.html" %}</div>
+    {% include "orders/_pos_customer.html" %}
+
+    <div id="pos-ticket" class="space-y-3 border-t pt-2"
+         hx-get="{% url 'orders:pos_ticket' %}" hx-trigger="pos-ticket-stale from:body">{% include "orders/_pos_ticket.html" %}</div>
 
     {# Payment lives outside #pos-ticket so typed cash survives ticket updates. The server re-checks it all. #}
     <form id="pos-pay" method="post" action="{% url 'orders:pos_send' %}" class="space-y-2 border-t pt-2"
@@ -56,7 +54,8 @@
         </div>
         <div id="pos-change" class="text-sm" aria-live="polite"></div>
       </div>
-      <div id="pos-terminal" class="text-xs opacity-60 hidden">Run the total on the store card reader, then send.</div>
+      <div id="pos-terminal" class="text-xs opacity-60 hidden">Run the amount due on the store card reader, then send.</div>
+      <div id="pos-covered" class="text-sm text-success font-bold hidden">The gift card covers it all.</div>
       <div id="pos-send-error"></div>
       <button type="submit" id="pos-send" class="btn btn-primary w-full" disabled>Send to board as Preparing</button>
     </form>
@@ -66,15 +65,18 @@
 <div id="pos-modal"></div>
 
 <script>
-  // Send stays disabled until the ticket has items and the payment covers it. A convenience only:
-  // create_in_store_order re-checks the total and the cash on the server.
+  // Send stays disabled until the ticket has items and the payment covers what the gift card leaves (data-total).
+  // A convenience only: create_in_store_order re-checks the total and the cash on the server.
   function posTicket() { return document.querySelector("#pos-ticket [data-ticket]").dataset; }
   function posMoney(value) { return "$" + value.toFixed(2); }
   function posRefresh() {
     const ticket = posTicket(), total = parseFloat(ticket.total), count = parseInt(ticket.count, 10);
-    const cash = document.querySelector("input[name=method]:checked").value === "cash";
+    const due = total > 0;
+    const cash = due && document.querySelector("input[name=method]:checked").value === "cash";
+    document.querySelector("[aria-label='Payment method']").classList.toggle("hidden", !due);
     document.getElementById("pos-cash").classList.toggle("hidden", !cash);
-    document.getElementById("pos-terminal").classList.toggle("hidden", cash);
+    document.getElementById("pos-terminal").classList.toggle("hidden", !due || cash);
+    document.getElementById("pos-covered").classList.toggle("hidden", due || count === 0);
     const raw = document.getElementById("pos-cash-received").value.replace("$", "").trim();
     const received = raw === "" ? NaN : Number(raw);
     const change = document.getElementById("pos-change");

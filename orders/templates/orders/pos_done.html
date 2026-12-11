@@ -15,6 +15,12 @@
       Total ${{ order.total }} ·
       {% for payment in payments %}{{ payment.description }} ${{ payment.amount }}{% if not forloop.last %} + {% endif %}{% endfor %}
     </div>
+    {% if order.rewards_account %}
+      <div class="text-sm opacity-70" data-testid="pos-done-rewards">
+        Rewards {{ order.rewards_account }}{% if points_redeemed %} · {{ points_redeemed }} pts redeemed{% endif %}
+        · {{ order.rewards_account.points_balance }} pts left · earns {{ order.points_to_earn }} at pickup
+      </div>
+    {% endif %}
     <div class="flex flex-wrap gap-2 justify-center">
       <a href="{% url 'orders:pos' %}" class="btn btn-primary btn-lg" autofocus>New in-store order</a>
       <a href="{% url 'orders:staff_board' %}" class="btn btn-outline btn-lg">View board</a>

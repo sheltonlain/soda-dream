@@ -18,7 +18,7 @@
       <a href="{% url 'orders:pos_item' item.pk %}" hx-get="{% url 'orders:pos_item' item.pk %}" hx-target="#pos-modal"
          class="btn h-24 flex-col gap-0 normal-case bg-base-100 hover:bg-primary/10 border-base-300" data-testid="pos-item">
         <span class="text-base font-bold leading-tight">{{ item.name }}</span>
-        <span class="text-xs opacity-60 font-normal">from ${{ item.starting_price }}{% if q or tab == "popular" %} · {{ item.category.name }}{% endif %}</span>
+        <span class="text-xs opacity-60 font-normal">from ${{ item.starting_price|floatformat:2 }}{% if q or tab == "popular" %} · {{ item.category.name }}{% endif %}</span>
       </a>
     {% else %}
       <form method="post" action="{% url 'orders:pos_quick_add' item.pk %}"
@@ -26,7 +26,7 @@
         {% csrf_token %}
         <button type="submit" class="btn h-24 w-full flex-col gap-0 normal-case bg-base-100 hover:bg-primary/10 border-base-300" data-testid="pos-item">
           <span class="text-base font-bold leading-tight">{{ item.name }}</span>
-          <span class="text-xs opacity-60 font-normal">${{ item.starting_price }}{% if q or tab == "popular" %} · {{ item.category.name }}{% endif %}</span>
+          <span class="text-xs opacity-60 font-normal">${{ item.starting_price|floatformat:2 }}{% if q or tab == "popular" %} · {{ item.category.name }}{% endif %}</span>
         </button>
       </form>
     {% endif %}

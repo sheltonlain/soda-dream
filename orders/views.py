@@ -301,19 +301,7 @@ def _rewards_context(user, cart, error=None):
     if not (can_use and cart):
         return context
     available = account.points_balance - cart.points_applied()
-    rewards = list(RewardItem.objects.active())
-    lines = cart.items.select_related("item_size__item__category", "item_size__size", "reward_item")
-    reward_lines = []
-    for line in lines:
-        options = []
-        if not line.reward_item_id:
-            options = [
-                {"reward": r, "affordable": r.points_cost <= available, "needed": r.points_needed(available)}
-                for r in rewards
-                if r.is_eligible_for(line.item_size)
-            ]
-        if line.reward_item_id or options:
-            reward_lines.append({"line": line, "options": options})
+    reward_lines = cart.reward_lines(account)
     context.update(
         {
             "reward_lines": reward_lines,

@@ -11,6 +11,7 @@ from menu.queries import menu_items
 from orders.management.commands.seed_demo import (
     BOARD_ORDERS,
     CANCELLED_HISTORY,
+    COUNTER_GIFT_CARD_CODE,
     CUSTOMER_HISTORY,
     DEMO_GIFT_CARD_CODE,
     HOUSE_GIFT_CARD_CODE,
@@ -57,6 +58,7 @@ def test_seed_demo_creates_logins_and_a_walk_in_rewards_account(settings):
 
     walk_in = RewardsAccount.objects.get(phone="8065550199")
     assert walk_in.user is None
+    assert walk_in.name == "Riley Walker"
     assert walk_in.points_balance == 60
     assert walk_in.points_transactions.count() == 1
 
@@ -117,8 +119,11 @@ def test_seed_demo_creates_an_unclaimed_gift_card_that_covers_the_demo_cart(sett
     cart = Order.existing_cart(User.objects.get(username="customer"))
     assert card.balance >= cart.calculate_totals().total
 
+    counter = GiftCard.objects.get(code=normalize_gift_card_code(COUNTER_GIFT_CARD_CODE))
+    assert (counter.owner, counter.balance) == (None, Decimal("5.00"))  # less than an order: shows a split payment
+
     call_command("seed_demo", reset=True)
-    assert GiftCard.objects.count() == 2  # the demo card and the house card that pays for seeded orders
+    assert GiftCard.objects.count() == 3  # the demo card, the POS counter card, and the house card
 
 
 @pytest.mark.django_db

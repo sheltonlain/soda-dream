@@ -9,7 +9,7 @@ from django.db import transaction
 
 from accounts.models import PointsTransaction, RewardsAccount
 from payments import gateway
-from payments.models import Payment, ensure_payments_cover
+from payments.models import GiftCard, Payment, ensure_payments_cover
 
 from .models import CENT, Order, sold_out_message
 from .slots import available_slots
@@ -145,11 +145,13 @@ class InStoreSale:
 IN_STORE_METHODS = (Payment.Method.CASH, Payment.Method.STORE_CARD)
 
 
-def create_in_store_order(order_id, by, method, cash_received=None):
-    """Send an employee's POS ticket to the board, paid by cash or the store terminal. Returns an InStoreSale.
+def create_in_store_order(order_id, by, method=None, cash_received=None):
+    """Send an employee's POS ticket to the board. Returns an InStoreSale.
 
-    Payment is recorded, not charged. The ticket is re-checked (not empty, nothing sold out), its prices and
-    totals are snapshotted, and it goes straight to Preparing. Raises ValidationError with nothing changed.
+    The ticket's gift card (if any) pays first and is redeemed for real; cash or the store terminal (`method`)
+    covers the rest, recorded rather than charged. Rewards on the ticket spend the linked account's points, with
+    the employee recorded. The ticket is re-checked (not empty, nothing sold out, points still enough), its prices
+    and totals are snapshotted, and it goes straight to Preparing. Raises ValidationError with nothing changed.
     """
     if not by.is_employee_or_admin:
         raise PermissionDenied
@@ -159,19 +161,24 @@ def create_in_store_order(order_id, by, method, cash_received=None):
             raise PermissionDenied
         if order.status != Order.Status.CART:
             raise ValidationError(f"Order #{order.pk} was already sent.")
-        if method not in IN_STORE_METHODS:
-            raise ValidationError("Choose cash or card.")
         if not order.items.exists():
             raise ValidationError("Add an item to the ticket first.")
         unavailable = order.unavailable_names()
         if unavailable:
             raise ValidationError(sold_out_message(unavailable))
+        reward_lines = _recheck_ticket_rewards(order)
 
         totals = order.calculate_totals()
+        gift_card, gift_amount = _ticket_gift_card(order, totals.total)
+        rest = totals.total - gift_amount
         change_due = Decimal("0.00")
-        if method == Payment.Method.CASH:
-            change_due = cash_change_due(totals.total, cash_received)
-        payments = [(method, totals.total)]  # cash stores only the order's share, never the change
+        payments = [(Payment.Method.GIFT_CARD, gift_amount)] if gift_amount else []
+        if rest:
+            if method not in IN_STORE_METHODS:
+                raise ValidationError("Choose cash or card.")
+            if method == Payment.Method.CASH:
+                change_due = cash_change_due(rest, cash_received)
+            payments.append((method, rest))  # cash stores only the order's share, never the change
         ensure_payments_cover(totals.total, [amount for _method, amount in payments])
 
         order.snapshot_prices()
@@ -183,9 +190,48 @@ def create_in_store_order(order_id, by, method, cash_received=None):
         )
         order.save(update_fields=["subtotal", "discount_total", "tax", "total"])
         for payment_method, amount in payments:
-            Payment.objects.create(order=order, method=payment_method, amount=amount)
+            if payment_method == Payment.Method.GIFT_CARD:
+                payment = Payment.objects.create(order=order, method=payment_method, amount=amount, gift_card=gift_card)
+                gift_card.redeem(amount, payment)
+            else:
+                Payment.objects.create(order=order, method=payment_method, amount=amount)
+        for line in reward_lines:
+            order.rewards_account.add_points(
+                -line.points_spent, PointsTransaction.Kind.REDEEM, created_by=by, order=order
+            )
+        if order.rewards_account_id and order.customer_name:
+            # A walk-in's first name on file comes from their ticket. An existing name is never replaced here.
+            RewardsAccount.objects.filter(pk=order.rewards_account_id, name="").update(name=order.customer_name)
         order.change_status(Order.Status.PREPARING, by=by)
         return InStoreSale(order, change_due)
+
+
+def _ticket_gift_card(order, total):
+    """The POS ticket's gift card (locked) and how much of `total` it pays, or (None, 0) without one."""
+    if order.gift_card_id is None:
+        return None, Decimal("0.00")
+    card = GiftCard.objects.select_for_update().get(pk=order.gift_card_id)
+    if not card.is_active or card.balance <= 0:
+        raise ValidationError(f"Gift card {card.display_code} has no balance left. Remove it to send.")
+    return card, min(card.balance, total)
+
+
+def _recheck_ticket_rewards(order):
+    """Raise ValidationError unless every reward on a POS ticket still fits its line and the linked account's
+    points cover them. Returns those lines. Locks the account, so its points can't be spent twice at once."""
+    lines = list(order.items.filter(reward_item__isnull=False).select_related("reward_item", "item_size__item"))
+    if not lines:
+        return []
+    if order.rewards_account_id is None:
+        raise ValidationError("Link the customer's rewards account to use rewards, or remove them.")
+    for line in lines:
+        if not line.reward_item.is_eligible_for(line.item_size):
+            raise ValidationError(f"{line.reward_item.name} can't be used on {line.item_size.item.name}. Remove it.")
+    balance = RewardsAccount.objects.select_for_update().get(pk=order.rewards_account_id).points_balance
+    needed = sum(line.points_spent for line in lines)
+    if needed > balance:
+        raise ValidationError(f"The rewards on this ticket need {needed} points, but the account has {balance}.")
+    return lines
 
 
 def cash_change_due(amount_due, cash_received):

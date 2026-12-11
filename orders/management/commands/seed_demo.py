@@ -40,10 +40,15 @@ DEMO_CUSTOMER_POINTS = 25
 # phone number to see the points carry over.
 WALK_IN_PHONE = "8065550199"
 WALK_IN_POINTS = 60
+WALK_IN_NAME = "Riley Walker"  # shown on the POS when staff look the phone up
 
 # An unclaimed gift card: add this code at checkout to claim it and pay for the demo cart.
 DEMO_GIFT_CARD_CODE = "DEMO-2026-GIFT-0050"
 DEMO_GIFT_CARD_BALANCE = Decimal("50.00")
+
+# A small unclaimed card for the POS: apply it by code at the counter, then take cash or the terminal for the rest.
+COUNTER_GIFT_CARD_CODE = "DEMO-COUN-TERC-ARD5"
+COUNTER_GIFT_CARD_BALANCE = Decimal("5.00")
 
 # Pays for today's seeded online orders, so staff can cancel them in the demo and see real refunds (a made-up
 # card charge can't be refunded through the processor). Owned by no one, so it never shows in a wallet.
@@ -302,8 +307,10 @@ class Command(BaseCommand):
         self.seed_reward_items()
         self.seed_store()
         self.seed_users()
-        self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS)
-        self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
+        self.seed_rewards_account(WALK_IN_PHONE, WALK_IN_POINTS, name=WALK_IN_NAME)
+        self.stdout.write(
+            self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} ({WALK_IN_NAME}) has {WALK_IN_POINTS} points.")
+        )
         self.seed_gift_card()
         self.seed_customer_history()
         self.seed_staff_history()
@@ -325,13 +332,17 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Seeded {len(REWARD_ITEMS)} reward items."))
 
     def seed_gift_card(self):
-        """An unclaimed gift card with enough balance for the demo cart, once."""
-        card = GiftCard.objects.filter(code=normalize_gift_card_code(DEMO_GIFT_CARD_CODE)).first()
-        if card is None:
-            card = GiftCard.issue(DEMO_GIFT_CARD_BALANCE, code=DEMO_GIFT_CARD_CODE)
-        self.stdout.write(
-            self.style.SUCCESS(f"Unclaimed gift card {card.display_code} has ${card.balance} (add it at checkout).")
-        )
+        """An unclaimed gift card with enough balance for the demo cart, and a small one for the POS, once each."""
+        for code, balance, where in (
+            (DEMO_GIFT_CARD_CODE, DEMO_GIFT_CARD_BALANCE, "add it at checkout"),
+            (COUNTER_GIFT_CARD_CODE, COUNTER_GIFT_CARD_BALANCE, "apply it on the POS, then pay the rest"),
+        ):
+            card = GiftCard.objects.filter(code=normalize_gift_card_code(code)).first()
+            if card is None:
+                card = GiftCard.issue(balance, code=code)
+            self.stdout.write(
+                self.style.SUCCESS(f"Unclaimed gift card {card.display_code} has ${card.balance} ({where}).")
+            )
 
     def house_gift_card(self):
         """The unowned card that pays for seeded online orders, issued once."""
@@ -534,9 +545,9 @@ class Command(BaseCommand):
             add_ins = {AddIn.objects.get(name=name): qty for name, qty in add_in_names.items()}
             cart.add_item(MenuItemSize.objects.get(item__name=item_name, size__name=size_name), quantity, add_ins)
 
-    def seed_rewards_account(self, phone, points):
+    def seed_rewards_account(self, phone, points, name=""):
         """Create a rewards account with starting points (written through the ledger) once."""
-        account, created = RewardsAccount.objects.get_or_create(phone=phone)
+        account, created = RewardsAccount.objects.get_or_create(phone=phone, defaults={"name": name})
         if created:
             account.add_points(points, PointsTransaction.Kind.ADJUST)
         return account

@@ -298,6 +298,35 @@ class Order(models.Model):
         self.gift_card = gift_card
         self.save(update_fields=["gift_card", "updated_at"])
 
+    @transaction.atomic
+    def set_rewards_account(self, account, by):
+        """Link (or with None, unlink) the rewards account a POS ticket earns and spends points with. Staff only.
+
+        Switching or unlinking takes any rewards off the lines: they were going to cost the old account's points.
+        """
+        if not by.is_employee_or_admin:
+            raise PermissionDenied
+        self.ensure_cart()
+        if (account.pk if account else None) != self.rewards_account_id:
+            for line in self.items.filter(reward_item__isnull=False):
+                line.remove_reward()
+        self.rewards_account = account
+        self.save(update_fields=["rewards_account", "updated_at"])
+
+    def set_ticket_gift_card(self, gift_card, by):
+        """Put (or with None, take off) a gift card a POS customer hands over. Staff only.
+
+        Unlike online checkout, any card with money on it works at the counter, claimed or not: whoever holds
+        the card can spend it. It's redeemed when the ticket is sent.
+        """
+        if not by.is_employee_or_admin:
+            raise PermissionDenied
+        self.ensure_cart()
+        if gift_card is not None and not (gift_card.is_active and gift_card.balance > 0):
+            raise ValidationError(f"Gift card {gift_card.display_code} has no balance left.")
+        self.gift_card = gift_card
+        self.save(update_fields=["gift_card", "updated_at"])
+
     def set_processor_payment_id(self, processor_id):
         """Remember the card payment started for this cart, so clicking Pay again updates it."""
         self.ensure_cart()
@@ -409,6 +438,28 @@ class Order(models.Model):
     def points_applied(self):
         """Points the rewards on this order's lines will cost."""
         return self.items.aggregate(n=models.Sum("points_spent"))["n"] or 0
+
+    def reward_lines(self, account):
+        """Lines that carry a reward or could take one with `account`'s points left: [{"line", "options"}].
+
+        Each option is {"reward", "affordable", "needed"}: an active reward the line's item and size qualify for.
+        """
+        from menu.models import RewardItem
+
+        available = account.points_balance - self.points_applied()
+        rewards = list(RewardItem.objects.active())
+        rows = []
+        for line in self.items.select_related("item_size__item__category", "item_size__size", "reward_item"):
+            options = []
+            if not line.reward_item_id:
+                options = [
+                    {"reward": r, "affordable": r.points_cost <= available, "needed": r.points_needed(available)}
+                    for r in rewards
+                    if r.is_eligible_for(line.item_size)
+                ]
+            if line.reward_item_id or options:
+                rows.append({"line": line, "options": options})
+        return rows
 
     def reward_blocker(self, account):
         """Why the rewards on this cart can't be used right now, or None."""
@@ -555,6 +606,12 @@ class OrderItem(models.Model):
         self.points_spent = 0
         self.save(update_fields=["reward_item", "points_spent"])
         self.assign_free_add_ins()
+
+    def set_note(self, note):
+        """Change only this cart line's note for the maker (at most 60 characters; blank removes it)."""
+        self.order.ensure_cart()
+        self.note = clean_note(note)
+        self.save(update_fields=["note"])
 
     def set_quantity(self, quantity):
         """Change the quantity of a cart line. Buying more of an item re-checks that it can be ordered."""
