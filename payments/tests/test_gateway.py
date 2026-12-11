@@ -84,7 +84,7 @@ def test_get_payment_reads_the_card_last4(stub):
 
 def test_stripe_errors_never_leave_the_gateway(stub):
     stub.intents.error = stripe.APIConnectionError("network down")
-    stub.refunds.create = lambda params: (_ for _ in ()).throw(stripe.InvalidRequestError("no", "amount"))
+    stub.refunds.create = lambda params, options=None: (_ for _ in ()).throw(stripe.InvalidRequestError("no", "amount"))
 
     assert gateway.get_payment("pi_123").status == gateway.ERROR
     assert gateway.prepare_payment(650, 7).status == gateway.ERROR
@@ -96,6 +96,26 @@ def test_stripe_errors_never_leave_the_gateway(stub):
     [("succeeded", "succeeded"), ("pending", "pending"), ("requires_action", "pending"), ("failed", "failed")],
 )
 def test_refund_statuses_map_to_succeeded_pending_or_failed(stub, stripe_status, status):
-    stub.refunds.create = lambda params: stripe.Refund.construct_from({"id": "re_1", "status": stripe_status}, "k")
+    stub.refunds.create = lambda params, options=None: stripe.Refund.construct_from(
+        {"id": "re_1", "status": stripe_status}, "k"
+    )
 
     assert gateway.refund("pi_123", 650).status == status
+
+
+def test_a_refund_sends_its_idempotency_key(stub):
+    calls = []
+
+    def create(params, options=None):
+        calls.append((params, options))
+        return stripe.Refund.construct_from({"id": "re_1", "status": "succeeded"}, "k")
+
+    stub.refunds.create = create
+
+    gateway.refund("pi_123", 650, idempotency_key="cancel-payment-9")
+    gateway.refund("pi_123", 650)
+
+    assert calls == [
+        ({"payment_intent": "pi_123", "amount": 650}, {"idempotency_key": "cancel-payment-9"}),
+        ({"payment_intent": "pi_123", "amount": 650}, {}),
+    ]

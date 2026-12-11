@@ -22,7 +22,7 @@ from payments.models import GiftCard
 from .forms import CartLineForm, CustomerOrderFilterForm
 from .models import Order, OrderItem, StoreSettings
 from .queries import board_orders, customer_orders
-from .services import PlacementError, complete_card_payment, place_online_order
+from .services import PlacementError, cancel_order, complete_card_payment, place_online_order
 from .slots import available_slots, is_open_now, local_now, next_opening
 
 VISIBLE_SLOTS = 16  # four rows of four per day; "Show more times" reveals the rest
@@ -632,6 +632,8 @@ def order_tracker(request, pk):
 
 # Sent after a status change; an open detail drawer reloads itself on it.
 BOARD_CHANGED = "board-changed"
+# Sent after a cancel from the drawer; the board's columns reload on it (the drawer is already the response).
+ORDER_CANCELLED = "order-cancelled"
 
 BOARD_COLUMNS = [
     (Order.Status.PLACED, "Placed"),
@@ -704,12 +706,8 @@ def staff_order_advance(request, pk):
     return trigger_client_event(response, BOARD_CHANGED)
 
 
-@role_required(*STAFF_ROLES)
-@require_GET
-def staff_order_detail(request, pk):
-    """An order's details: items, add-ins, payments, and status timeline. HTMX gets the drawer."""
-    order = get_object_or_404(Order.objects.select_related("rewards_account"), pk=pk)
-    context = {
+def _staff_detail_context(order, cancel_error=None, reason=""):
+    return {
         "order": order,
         "lines": order.items.select_related("item_size__item", "item_size__size", "reward_item").prefetch_related(
             "add_ins__add_in"
@@ -717,6 +715,40 @@ def staff_order_detail(request, pk):
         "payments": order.payments.select_related("gift_card"),
         "timeline": order.status_changes.select_related("changed_by"),
         "pickup_label": pickup_label(order.pickup_time, local_now()) if order.pickup_time else None,
+        "hand_back": order.money_to_hand_back() if order.status == Order.Status.CANCELLED else [],
+        "cancel_error": cancel_error,
+        "reason": reason,
     }
+
+
+def _render_staff_detail(request, order, **kwargs):
     template = "orders/_drawer.html" if request.htmx else "orders/staff_order_detail.html"
-    return render(request, template, context)
+    return render(request, template, _staff_detail_context(order, **kwargs))
+
+
+@role_required(*STAFF_ROLES)
+@require_GET
+def staff_order_detail(request, pk):
+    """An order's details: items, add-ins, payments, and status timeline. HTMX gets the drawer."""
+    order = get_object_or_404(Order.objects.select_related("rewards_account"), pk=pk)
+    return _render_staff_detail(request, order)
+
+
+@role_required(*STAFF_ROLES)
+@require_POST
+def staff_order_cancel(request, pk):
+    """Cancel an order with a reason, refunding everything. HTMX gets the refreshed drawer and the board reloads."""
+    order = get_object_or_404(Order.objects, pk=pk)
+    reason = request.POST.get("reason", "")
+    try:
+        order = cancel_order(order.pk, by=request.user, reason=reason)
+    except ValidationError as e:
+        if not request.htmx:
+            messages.error(request, _error_text(e))
+            return redirect("orders:staff_order_detail", pk=order.pk)
+        return _render_staff_detail(request, order, cancel_error=_error_text(e), reason=reason)
+    if not request.htmx:
+        messages.success(request, f"Order #{order.pk} was cancelled.")
+        return redirect("orders:staff_order_detail", pk=order.pk)
+    order = Order.objects.select_related("rewards_account").get(pk=order.pk)
+    return trigger_client_event(_render_staff_detail(request, order), ORDER_CANCELLED)

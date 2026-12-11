@@ -128,25 +128,32 @@ class Order(models.Model):
         """The user's cart, or None. Unlike cart_for, never creates one."""
         return cls.all_objects.filter(placed_by=user, status=cls.Status.CART).first()
 
-    # Forward-only moves. Cancelling (any active status) arrives with the cancel service in Phase 15.
+    # Forward-only moves. Any active order can also be cancelled (through orders.services.cancel_order).
     NEXT_STATUSES = {
         Status.CART: {Status.PLACED, Status.PREPARING},  # online orders are placed; in-store go to preparing
-        Status.PLACED: {Status.PREPARING},
-        Status.PREPARING: {Status.READY},
-        Status.READY: {Status.PICKED_UP},
+        Status.PLACED: {Status.PREPARING, Status.CANCELLED},
+        Status.PREPARING: {Status.READY, Status.CANCELLED},
+        Status.READY: {Status.PICKED_UP, Status.CANCELLED},
     }
+
+    @property
+    def can_cancel(self):
+        return self.Status.CANCELLED in self.NEXT_STATUSES.get(self.status, set())
 
     @transaction.atomic
     def change_status(self, new_status, by, reason=""):
         """The one way an order's status changes: forward only, recorded as an OrderStatusChange.
 
-        Customers may only place their own cart; every other move is for staff.
+        Customers may only place their own cart; every other move is for staff. Cancelling needs a reason.
         """
+        reason = (reason or "").strip()
         if new_status not in self.NEXT_STATUSES.get(self.status, set()):
             raise ValidationError(f"An order can't move from {self.get_status_display()} to {new_status}.")
         placing_own_cart = self.status == self.Status.CART and by.pk == self.placed_by_id
         if not (by.is_employee_or_admin or placing_own_cart):
             raise PermissionDenied
+        if new_status == self.Status.CANCELLED and not reason:
+            raise ValidationError("Enter a reason for cancelling.")
         change = OrderStatusChange.objects.create(
             order=self, from_status=self.status, to_status=new_status, changed_by=by, reason=reason
         )
@@ -256,6 +263,13 @@ class Order(models.Model):
         if already.exists():
             return None
         return self.rewards_account.add_points(points, PointsTransaction.Kind.EARN, order=self)
+
+    HAND_BACK_METHODS = ("cash", "store_card")  # refunds staff return by hand; card and gift card refunds are automatic
+
+    def money_to_hand_back(self):
+        """After a cancel, the cash or terminal refunds staff must give back: [('Cash', Decimal('4.33'))]."""
+        refunds = self.payments.filter(amount__lt=0, method__in=self.HAND_BACK_METHODS).select_related("gift_card")
+        return [(refund.description, -refund.amount) for refund in refunds]
 
     def set_gift_card(self, gift_card, account):
         """Choose (or with None, clear) the gift card this cart will be paid with."""

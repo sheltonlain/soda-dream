@@ -22,6 +22,18 @@
   </form>
 {% endif %}
 
+{% if hand_back %}
+  <div role="alert" class="alert alert-warning mb-4" data-testid="hand-back">
+    <div>
+      <div class="font-bold">Give back to the customer</div>
+      <ul>
+        {% for method, amount in hand_back %}<li>{{ method }}: <strong>${{ amount }}</strong></li>{% endfor %}
+      </ul>
+      <div class="text-xs opacity-80">Card, gift card, and points refunds went back automatically.</div>
+    </div>
+  </div>
+{% endif %}
+
 <h3 class="font-bold text-sm uppercase opacity-60 mb-1">Items</h3>
 <ul class="divide-y divide-base-200 mb-4">
   {% for line in lines %}
@@ -58,8 +70,8 @@
     <div class="flex justify-between font-bold border-t border-base-200 pt-1"><dt>Total</dt><dd>${{ order.total }}</dd></div>
   {% endif %}
   {% for payment in payments %}
-    <div class="flex justify-between opacity-80" data-testid="payment-row">
-      <dt>{{ payment.description }}</dt><dd>${{ payment.amount }}</dd>
+    <div class="flex justify-between {% if payment.amount < 0 %}text-success{% else %}opacity-80{% endif %}" data-testid="payment-row">
+      <dt>{% if payment.amount < 0 %}Refund · {% endif %}{{ payment.description }}</dt><dd>${{ payment.amount }}</dd>
     </div>
   {% empty %}
     <div class="opacity-60">No payments recorded.</div>
@@ -77,3 +89,25 @@
     </li>
   {% endfor %}
 </ol>
+
+{% if order.can_cancel %}
+  {# Kept at the bottom and collapsed, away from the advance button, so an order is never cancelled by a stray tap. #}
+  <details class="mt-6 border-t border-base-200 pt-3" {% if cancel_error %}open{% endif %}>
+    <summary class="cursor-pointer text-sm text-error font-semibold">Cancel order…</summary>
+    <form method="post" action="{% url 'orders:staff_order_cancel' order.pk %}" class="mt-2 flex flex-col gap-2"
+          data-testid="cancel-form"
+          {% if in_drawer %}hx-post="{% url 'orders:staff_order_cancel' order.pk %}" hx-target="#drawer"
+          hx-disabled-elt="find button"{% endif %}>
+      {% csrf_token %}
+      <label class="text-sm" for="cancel-reason-{{ order.pk }}">Reason (the customer sees this)</label>
+      {# After an error the drawer is swapped in again: autofocus puts staff back on the reason, not the top. #}
+      <textarea id="cancel-reason-{{ order.pk }}" name="reason" class="textarea textarea-bordered w-full scroll-mb-32"
+                rows="2" maxlength="200" required placeholder="For example: out of cherry syrup"
+                {% if cancel_error %}autofocus{% endif %}>{{ reason }}</textarea>
+      {% if cancel_error %}<p class="text-sm text-error" role="alert">{{ cancel_error }}</p>{% endif %}
+      <button type="submit" class="btn btn-error btn-outline w-full">Cancel order and refund</button>
+      <p class="text-xs opacity-60">Card, gift card, and points are refunded automatically. Cash and terminal
+        payments are shown here to hand back.</p>
+    </form>
+  </details>
+{% endif %}

@@ -311,12 +311,12 @@ Cancel lives inside the detail drawer and requires a reason. The cancel service 
 
 ### Acceptance criteria
 
-- [ ] Cancel without a reason is rejected; customers can't cancel (403 / PermissionDenied).
-- [ ] After cancel, the order's payments sum to $0, points and gift card balances are restored with ledger rows.
-- [ ] A failed card refund leaves the order, points, gift card, and payments unchanged.
-- [ ] A pending refund is accepted and cancellation proceeds.
-- [ ] Cancelled orders can't be cancelled or advanced again.
-- [ ] The drawer shows the cash/terminal amount to return.
+- [x] Cancel without a reason is rejected; customers can't cancel (403 / PermissionDenied).
+- [x] After cancel, the order's payments sum to $0, points and gift card balances are restored with ledger rows.
+- [x] A failed card refund leaves the order, points, gift card, and payments unchanged.
+- [x] A pending refund is accepted and cancellation proceeds.
+- [x] Cancelled orders can't be cancelled or advanced again.
+- [x] The drawer shows the cash/terminal amount to return.
 
 ---
 

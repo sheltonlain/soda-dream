@@ -26,4 +26,5 @@ urlpatterns = [
     path("staff/board/", views.staff_board, name="staff_board"),
     path("staff/orders/<int:pk>/", views.staff_order_detail, name="staff_order_detail"),
     path("staff/orders/<int:pk>/advance/", views.staff_order_advance, name="staff_order_advance"),
+    path("staff/orders/<int:pk>/cancel/", views.staff_order_cancel, name="staff_order_cancel"),
 ]

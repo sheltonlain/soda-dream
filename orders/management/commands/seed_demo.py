@@ -19,6 +19,7 @@ from menu.tests.factories import (
     SizeFactory,
 )
 from orders.models import SLOT_MINUTES, Order, OrderStatusChange, SlotOverride, StoreHours, StoreSettings
+from orders.services import cancel_order
 from orders.slots import local_now
 from payments.models import GiftCard, GiftCardTransaction, Payment, normalize_gift_card_code
 
@@ -43,6 +44,11 @@ WALK_IN_POINTS = 60
 # An unclaimed gift card: add this code at checkout to claim it and pay for the demo cart.
 DEMO_GIFT_CARD_CODE = "DEMO-2026-GIFT-0050"
 DEMO_GIFT_CARD_BALANCE = Decimal("50.00")
+
+# Pays for today's seeded online orders, so staff can cancel them in the demo and see real refunds (a made-up
+# card charge can't be refunded through the processor). Owned by no one, so it never shows in a wallet.
+HOUSE_GIFT_CARD_CODE = "DEMO-HOUS-EORD-ERS1"
+HOUSE_GIFT_CARD_BALANCE = Decimal("1000.00")
 
 # The demo customer starts with this in their cart: (item, size, quantity, {add-in: quantity}).
 DEMO_CART = [
@@ -107,6 +113,9 @@ CUSTOMER_HISTORY = [
     (18, 15, False, [("Cherry Limeade", "Medium", 1, {})]),
     (21, 8, False, [("Chocolate Chip Cookie", "Regular", 3, {})]),
 ]
+
+# A cancelled order in the demo customer's history, refunded by the cancel service: (days ago, hour, lines, reason).
+CANCELLED_HISTORY = (4, 13, [("Cherry Limeade", "Medium", 1, {})], "Out of cherry syrup, sorry!")
 
 DRINK_CATEGORIES = ["Signature Sodas", "Floats & Shakes", "Energy & Refreshers", "Build Your Own"]
 
@@ -310,6 +319,11 @@ class Command(BaseCommand):
             self.style.SUCCESS(f"Unclaimed gift card {card.display_code} has ${card.balance} (add it at checkout).")
         )
 
+    def house_gift_card(self):
+        """The unowned card that pays for seeded online orders, issued once."""
+        card = GiftCard.objects.filter(code=normalize_gift_card_code(HOUSE_GIFT_CARD_CODE)).first()
+        return card or GiftCard.issue(HOUSE_GIFT_CARD_BALANCE, code=HOUSE_GIFT_CARD_CODE)
+
     def seed_board_orders(self):
         """Today's orders in every board column, once a day. Needs the demo employee (DEMO_PASSWORD)."""
         employee = User.objects.filter(username="employee").first()
@@ -344,19 +358,26 @@ class Command(BaseCommand):
         if Order.objects.filter(placed_by=customer, created_at__date__lt=today).exists():
             return
         now = local_now()
-        for days_ago, hour, in_store, lines in reversed(CUSTOMER_HISTORY):  # oldest first, so numbers follow dates
+        days_ago, hour, lines, reason = CANCELLED_HISTORY
+        entries = [(*entry, "") for entry in CUSTOMER_HISTORY] + [(days_ago, hour, False, lines, reason)]
+        for days_ago, hour, in_store, lines, reason in sorted(entries, key=lambda e: -e[0]):  # oldest first
             placed_at = (now - timedelta(days=days_ago)).replace(hour=hour, minute=10, second=0, microsecond=0)
             pickup = None if in_store else placed_at + timedelta(minutes=20)
             who = customer.get_full_name() if in_store else "customer"
+            status = Order.Status.CANCELLED if reason else Order.Status.PICKED_UP
             self.seed_board_order(
-                who, Order.Status.PICKED_UP, placed_at, pickup, lines, employee, account=customer.rewards_account
+                who, status, placed_at, pickup, lines, employee, account=customer.rewards_account, cancel_reason=reason
             )
-        self.stdout.write(self.style.SUCCESS(f"Seeded {len(CUSTOMER_HISTORY)} past orders for the demo customer."))
+        self.stdout.write(
+            self.style.SUCCESS(f"Seeded {len(entries)} past orders (one cancelled) for the demo customer.")
+        )
 
-    def seed_board_order(self, who, status, placed_at, pickup, lines, employee, account=None):
+    def seed_board_order(self, who, status, placed_at, pickup, lines, employee, account=None, cancel_reason=""):
         """Build an order as checkout or the counter would, move it along its statuses, then backdate its times.
 
         `who` is a username (an online order) or a walk-in's name (rung up by the employee, linked to `account`).
+        Online orders that aren't finished are paid with the house gift card, so they can be cancelled for real;
+        a `cancelled` order is cancelled through the cancel service with `cancel_reason`.
         """
         customer = User.objects.filter(username=who).first()
         if customer:
@@ -393,7 +414,13 @@ class Command(BaseCommand):
             totals.total,
         )
         order.save()
-        if order_type == Order.Type.ONLINE:
+        if order_type == Order.Type.ONLINE and status != Order.Status.PICKED_UP:
+            house = self.house_gift_card()
+            payment = Payment.objects.create(
+                order=order, method=Payment.Method.GIFT_CARD, amount=totals.total, gift_card=house
+            )
+            house.redeem(totals.total, payment)
+        elif order_type == Order.Type.ONLINE:
             Payment.objects.create(
                 order=order,
                 method=Payment.Method.STRIPE_CARD,
@@ -406,6 +433,9 @@ class Command(BaseCommand):
         OrderStatusChange.objects.create(
             order=order, from_status=Order.Status.CART, to_status=first_status, changed_by=placed_by
         )
+        if status == Order.Status.CANCELLED:
+            cancel_order(order.pk, by=employee, reason=cancel_reason)
+            order.refresh_from_db()
         while order.status != status:
             order.advance(by=employee)
 

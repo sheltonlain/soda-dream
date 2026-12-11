@@ -23,7 +23,7 @@
 
 <div id="board-columns"
      hx-get="{% url 'orders:staff_board' %}" hx-include="#id_find"
-     hx-trigger="every 10s [boardCanRefresh()]">
+     hx-trigger="every 10s [boardCanRefresh()], order-cancelled from:body">
   {% include "orders/_board_columns.html" %}
 </div>
 

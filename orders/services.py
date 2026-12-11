@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
 from accounts.models import PointsTransaction, RewardsAccount
@@ -134,6 +134,66 @@ def _recheck(order, user):
             raise PlacementError(f"Sorry, {unavailable[0].add_in.name} is sold out. Nothing was charged.")
     if order.pickup_time not in {slot.start for slot in available_slots()}:
         raise PlacementError("Your pickup time is no longer available. Pick another. Nothing was charged.")
+
+
+def cancel_order(order_id, by, reason):
+    """Cancel an active order and refund everything paid for it. Staff only; a reason is required.
+
+    Card payments are refunded through the processor first; if one is refused, the cancel stops with nothing
+    changed (ValidationError). Then the spent points and gift card balance come back with ledger rows, every
+    payment gets a matching negative row (cash and terminal rows tell staff what to hand back), and the cancel
+    is recorded with its reason. Afterward the order's payments add up to $0.
+    """
+    if not by.is_employee_or_admin:
+        raise PermissionDenied
+    reason = (reason or "").strip()
+    with transaction.atomic():
+        order = Order.objects.select_for_update().select_related("rewards_account").get(pk=order_id)
+        if not order.can_cancel:
+            raise ValidationError(f"Order #{order.pk} is {order.get_status_display().lower()} and can't be cancelled.")
+        if not reason:
+            raise ValidationError("Enter a reason for cancelling.")
+        payments = list(order.payments.filter(amount__gt=0).select_related("gift_card"))
+        for payment in payments:
+            if payment.method == Payment.Method.STRIPE_CARD:
+                _refund_card_for_cancel(order, payment)
+        for payment in payments:
+            refund = Payment.objects.create(
+                order=order,
+                method=payment.method,
+                amount=-payment.amount,
+                gift_card=payment.gift_card,
+                card_last4=payment.card_last4,
+                processor_id=payment.processor_id,
+            )
+            if payment.gift_card_id:
+                payment.gift_card.refund(payment.amount, refund)
+        spent = -sum(
+            order.points_transactions.filter(kind=PointsTransaction.Kind.REDEEM).values_list("points", flat=True)
+        )
+        if spent:
+            order.rewards_account.add_points(spent, PointsTransaction.Kind.ADJUST, created_by=by, order=order)
+        order.change_status(Order.Status.CANCELLED, by=by, reason=reason)
+        return order
+
+
+def _refund_card_for_cancel(order, payment):
+    """Refund a card payment through the processor. A pending refund counts; a failed one stops the cancel.
+
+    The idempotency key is fixed per payment: if a later step fails and rolls back after the card was refunded,
+    retrying the cancel gets that same refund back instead of a second one (or an 'already refunded' error).
+    The processor call happens inside the cancel's transaction, which briefly holds SQLite's write lock; fine at
+    this shop's scale.
+    """
+    result = gateway.refund(
+        payment.processor_id, int(payment.amount * 100), idempotency_key=f"cancel-payment-{payment.pk}"
+    )
+    if not result.accepted:
+        logger.error("Cancelling order %s: refund of %s failed: %s", order.pk, payment.processor_id, result.error)
+        raise ValidationError(
+            f"The card refund of ${payment.amount} didn't go through, so order #{order.pk} wasn't cancelled. "
+            "Try again, or refund it from the Stripe dashboard."
+        )
 
 
 def complete_card_payment(order_id, processor_id):

@@ -8,11 +8,17 @@ from django.utils import timezone
 from accounts.models import RewardsAccount, User
 from menu.models import AddIn, AddInCategory, MenuCategory, MenuItem, MenuItemSize
 from menu.queries import menu_items
-from orders.management.commands.seed_demo import BOARD_ORDERS, CUSTOMER_HISTORY
+from orders.management.commands.seed_demo import (
+    BOARD_ORDERS,
+    CANCELLED_HISTORY,
+    CUSTOMER_HISTORY,
+    DEMO_GIFT_CARD_CODE,
+    HOUSE_GIFT_CARD_CODE,
+)
 from orders.models import Order, StoreSettings
 from orders.slots import local_now
 from orders.tests.factories import OrderFactory
-from payments.models import GiftCard, Payment
+from payments.models import GiftCard, Payment, normalize_gift_card_code
 
 
 @pytest.mark.django_db
@@ -104,14 +110,14 @@ def test_seed_demo_creates_an_unclaimed_gift_card_that_covers_the_demo_cart(sett
     call_command("seed_demo")
     call_command("seed_demo")
 
-    card = GiftCard.objects.get()
+    card = GiftCard.objects.get(code=normalize_gift_card_code(DEMO_GIFT_CARD_CODE))
     assert card.display_code == "DEMO-2026-GIFT-0050"
     assert card.owner is None
     cart = Order.existing_cart(User.objects.get(username="customer"))
     assert card.balance >= cart.calculate_totals().total
 
     call_command("seed_demo", reset=True)
-    assert GiftCard.objects.count() == 1
+    assert GiftCard.objects.count() == 2  # the demo card and the house card that pays for seeded orders
 
 
 @pytest.mark.django_db
@@ -119,7 +125,7 @@ def test_seed_demo_reset_clears_placed_orders_and_their_payments(settings):
     settings.DEMO_PASSWORD = "demo-pass-123"
     call_command("seed_demo")
     customer = User.objects.get(username="customer")
-    card = GiftCard.objects.get()
+    card = GiftCard.objects.get(code=normalize_gift_card_code(DEMO_GIFT_CARD_CODE))
     card.claim(customer.rewards_account)
     order = OrderFactory(placed_by=customer, rewards_account=customer.rewards_account)
     order.status_changes.create(from_status="cart", to_status="placed", changed_by=customer)
@@ -131,8 +137,8 @@ def test_seed_demo_reset_clears_placed_orders_and_their_payments(settings):
 
     assert not Order.all_objects.filter(pk=order.pk).exists()
     assert not Payment.objects.filter(pk=payment.pk).exists()
-    assert not Payment.objects.filter(method=Payment.Method.GIFT_CARD).exists()
-    assert GiftCard.objects.get().owner is None
+    card = GiftCard.objects.get(code=normalize_gift_card_code(DEMO_GIFT_CARD_CODE))
+    assert card.owner is None and not card.payments.exists()
 
 
 @pytest.mark.django_db
@@ -178,20 +184,21 @@ def test_seed_demo_gives_the_demo_customer_a_tracked_order_and_a_paged_history(s
 
     customer = User.objects.get(username="customer")
     orders = list(customer_orders(customer))
-    assert len(orders) == len(CUSTOMER_HISTORY) + 1 > ORDERS_PAGE_SIZE  # a second page
+    assert len(orders) == len(CUSTOMER_HISTORY) + 2 > ORDERS_PAGE_SIZE  # history, a cancel, today's; two pages
     in_progress = [o for o in orders if o.is_in_progress]
     assert len(in_progress) == 1 and in_progress[0].status_changes.exists()
     history = [o for o in orders if not o.is_in_progress]
-    assert {o.status for o in history} == {Order.Status.PICKED_UP}
+    assert {o.status for o in history} == {Order.Status.PICKED_UP, Order.Status.CANCELLED}
     assert {o.order_type for o in history} == {Order.Type.ONLINE, Order.Type.IN_STORE}
     for order in history:
         assert order.created_at.date() < local_now().date()
-        assert order.total == sum(p.amount for p in order.payments.all())
+        paid = sum(p.amount for p in order.payments.all())
+        assert paid == (0 if order.status == Order.Status.CANCELLED else order.total)
         assert order.status_changes.last().changed_at > order.created_at
     assert [o.pk for o in history] == sorted(o.pk for o in history)[::-1]  # numbered in date order
 
     call_command("seed_demo", reset=True)
-    assert len(customer_orders(User.objects.get(username="customer"))) == len(CUSTOMER_HISTORY) + 1
+    assert len(customer_orders(User.objects.get(username="customer"))) == len(CUSTOMER_HISTORY) + 2
 
 
 @pytest.mark.django_db
@@ -209,3 +216,25 @@ def test_seed_demo_creates_reward_items_once():
 
     call_command("seed_demo", reset=True)
     assert RewardItem.objects.count() == 3
+
+
+@pytest.mark.django_db
+def test_seed_demo_s_online_board_orders_can_be_cancelled_with_real_refunds(settings):
+    from orders.queries import board_orders
+    from orders.services import cancel_order
+
+    settings.DEMO_PASSWORD = "demo-pass-123"
+    call_command("seed_demo")
+    employee = User.objects.get(username="employee")
+
+    cancelled = Order.objects.get(status=Order.Status.CANCELLED, placed_by__username="customer")
+    assert cancelled.status_changes.last().reason == CANCELLED_HISTORY[3]
+    assert cancelled.payments.filter(amount__lt=0).exists()
+
+    house = GiftCard.objects.get(code=normalize_gift_card_code(HOUSE_GIFT_CARD_CODE))
+    assert house.owner is None
+    online = next(o for o in board_orders() if o.order_type == Order.Type.ONLINE)
+    before = house.balance
+    cancel_order(online.pk, by=employee, reason="Demo cancel")  # no processor call: paid by the house card
+    house.refresh_from_db()
+    assert house.balance == before + online.total

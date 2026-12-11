@@ -121,6 +121,17 @@ class GiftCard(models.Model):
         self.balance, self.is_active = card.balance, card.is_active
         return txn
 
+    @transaction.atomic
+    def refund(self, amount, payment=None):
+        """Put `amount` back on this card (a cancelled order), reactivating it if it was used up."""
+        amount = Decimal(amount)
+        if amount <= 0:
+            raise ValidationError("Enter an amount above $0.")
+        card = GiftCard.objects.select_for_update().get(pk=self.pk)
+        txn = card._apply(amount, GiftCardTransaction.Kind.REFUND, payment)
+        self.balance, self.is_active = card.balance, card.is_active
+        return txn
+
     def _apply(self, amount, kind, payment=None):
         """Change the balance and write the matching ledger row. Callers hold the row lock."""
         before = self.balance

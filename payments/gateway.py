@@ -132,10 +132,17 @@ def get_payment(processor_id):
     return _payment_result(intent)
 
 
-def refund(processor_id, amount_cents):
-    """Refund `amount_cents` of a card payment. Returns a RefundResult: succeeded, pending, or failed."""
+def refund(processor_id, amount_cents, idempotency_key=""):
+    """Refund `amount_cents` of a card payment. Returns a RefundResult: succeeded, pending, or failed.
+
+    Repeating a call with the same `idempotency_key` returns the first call's result instead of refunding again
+    (the processor keeps keys for about 24 hours), so a retry after a crash can't double-refund or get stuck.
+    """
+    options = {"idempotency_key": idempotency_key} if idempotency_key else {}
     try:
-        result = _client().v1.refunds.create(params={"payment_intent": processor_id, "amount": amount_cents})
+        result = _client().v1.refunds.create(
+            params={"payment_intent": processor_id, "amount": amount_cents}, options=options
+        )
     except stripe.StripeError as e:
         logger.error("Refunding card payment %s failed: %s", processor_id, e)
         return RefundResult(status=FAILED, processor_id=processor_id, error=_error_message(e))

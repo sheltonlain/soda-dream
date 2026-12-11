@@ -28,6 +28,47 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 15: staff cancel with automatic refunds
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 15
+2. yes
+3. yes
+4. explain the caveat more
+5. yes, add the idempotency key
+6. yes
+7. go on
+8. yes
+9. when I type in spaces and press cancel, don't jump to the top of the page. Stay on the reason box. Otherwise all look good
+10. yes, it works now
+11. are those claude updates necessary? But yes to the rest
+
+### Summary
+- **Outcome:** `orders.services.cancel_order` checks staff, an active status, and a reason; refunds card payments
+  through the gateway first (pending counts, failed stops with nothing changed); then in one transaction writes a
+  negative Payment for every payment, refunds gift cards (new `GiftCard.refund`, reactivating a used-up card),
+  returns redeemed points as an `adjust` row, and records the cancel via `change_status` (which now allows
+  cancel from placed/preparing/ready and requires a reason). `gateway.refund` gained an optional idempotency key
+  (one per payment), and the fake gateway now behaves like Stripe (keys replay, no over-refunds).
+  `Order.money_to_hand_back` lists cash/terminal refunds. `POST /staff/orders/<pk>/cancel/` returns the drawer
+  and reloads the board columns (`order-cancelled` event); the drawer has a collapsed reason form, refund rows,
+  and a "give back" alert. `seed_demo` pays today's online orders with an unowned house gift card so they can be
+  cancelled without Stripe, and adds a cancelled order to the demo customer's history. TDD covered the full
+  refund, the failed refund, and the staff/reason guard. 340 tests pass.
+- **Deviations:** Asked for more detail on the caveat about calling Stripe inside the transaction. Claude
+  corrected its own earlier claim (`select_for_update` is a no-op on SQLite, so it doesn't stop a double-click
+  refund) and found a real dead end: a retry after a rolled-back cancel would hit "already refunded" and never
+  finish. The user approved adding an idempotency key. In manual testing the user asked that a rejected reason
+  keep focus on the reason box instead of jumping to the top; fixed with `autofocus` on error. Asked whether the
+  two proposed CLAUDE.md lines were necessary; Claude said no (docstring and seed comment cover them), so
+  CLAUDE.md was left unchanged.
+- **Sideways:** The first test fixture used a gift card that covered the whole total, so placement failed;
+  fixed before RED. Cycles 2 and 3 passed on first run because cycle 1 already built the checks; mutation
+  checks showed the failed-refund test is guarded by both refund-first ordering and the transaction, and the
+  guard test catches dropping the up-front staff check (a customer would have triggered a real refund). Seeded
+  online orders had made-up Stripe IDs that can't be refunded, which led to the house gift card. The seeded
+  cancelled order was first created out of date order; merged into the oldest-first loop.
+
 ## 2026-12-10 — Implemented phase 14: redeeming rewards online
 
 ### Prompts

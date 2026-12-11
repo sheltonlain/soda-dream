@@ -265,3 +265,104 @@ def test_upcoming_lane_is_collapsed_unless_find_matches_an_order_in_it(client, e
     assert "open" not in collapsed.split(">")[0]
     assert "open" in lane(client.get(BOARD, {"find": "tess"}, **HTMX)).split(">")[0]
     assert "open" not in lane(client.get(BOARD, {"find": "sam"}, **HTMX)).split(">")[0]
+
+
+# --- Cancel ---------------------------------------------------------------------------------------
+
+
+def cancel_url(order):
+    return reverse("orders:staff_order_cancel", args=[order.pk])
+
+
+def cash_order(employee, amount="4.33"):
+    """A walk-in paid in cash, now preparing."""
+    order = OrderFactory(status=Order.Status.CART, order_type=Order.Type.IN_STORE, customer_name="Casey")
+    order.change_status(Order.Status.PREPARING, by=employee)
+    Payment.objects.create(order=order, method=Payment.Method.CASH, amount=Decimal(amount))
+    return order
+
+
+@pytest.mark.parametrize("who, expected", [("customer", 403), ("employee", 200), ("admin_user", 200)])
+def test_cancel_is_for_staff_only(client, request, employee, who, expected):
+    order = placed(employee)
+    client.force_login(request.getfixturevalue(who))
+
+    response = client.post(cancel_url(order), {"reason": "Out of ice"}, **HTMX)
+
+    assert response.status_code == expected
+    status = Order.objects.get(pk=order.pk).status
+    assert status == (Order.Status.PLACED if expected == 403 else Order.Status.CANCELLED)
+
+
+def test_cancel_logged_out_redirects_and_get_is_refused(client, employee):
+    order = placed(employee)
+    response = client.post(cancel_url(order), {"reason": "Out of ice"})
+    assert response.status_code == 302 and response.url.startswith(reverse("accounts:login"))
+
+    client.force_login(employee)
+    assert client.get(cancel_url(order)).status_code == 405
+    assert client.post(cancel_url(CartFactory()), {"reason": "x"}).status_code == 404  # carts aren't orders
+    assert Order.objects.get(pk=order.pk).status == Order.Status.PLACED
+
+
+def test_drawer_hides_cancel_behind_a_reason_form(client, employee):
+    order = placed(employee)
+    client.force_login(employee)
+
+    content = client.get(detail_url(order), **HTMX).content.decode()
+
+    assert 'data-testid="cancel-form"' in content
+    assert 'name="reason"' in content and "required" in content
+    assert "<details" in content  # collapsed, away from the advance button
+    assert "autofocus" not in content  # opening the drawer doesn't jump to the cancel form
+
+
+def test_cancel_without_a_reason_shows_an_error_and_changes_nothing(client, employee):
+    order = cash_order(employee)
+    client.force_login(employee)
+
+    response = client.post(cancel_url(order), {"reason": "  "}, **HTMX)
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "Enter a reason for cancelling." in content
+    assert "autofocus" in content and '<details class="mt-6 border-t border-base-200 pt-3" open>' in content
+    assert Order.objects.get(pk=order.pk).status == Order.Status.PREPARING
+    assert not order.payments.filter(amount__lt=0).exists()
+
+
+def test_cancel_returns_the_drawer_with_the_cash_to_hand_back_and_refreshes_the_board(client, employee):
+    order = cash_order(employee)
+    client.force_login(employee)
+
+    response = client.post(cancel_url(order), {"reason": "Wrong drink"}, **HTMX)
+
+    content = response.content.decode()
+    assert 'data-testid="drawer"' in content
+    assert 'data-testid="hand-back"' in content and "Cash" in content and "$4.33" in content
+    assert "Wrong drink" in content  # the reason on the timeline
+    assert 'data-testid="cancel-form"' not in content  # can't cancel twice
+    assert "order-cancelled" in response.headers["HX-Trigger"]  # the board's columns reload
+    assert Order.objects.get(pk=order.pk).status == Order.Status.CANCELLED
+
+
+def test_a_refused_card_refund_shows_why_in_the_drawer(client, employee, fake_gateway):
+    order = placed(employee)
+    Payment.objects.create(order=order, method=Payment.Method.STRIPE_CARD, amount="4.50", processor_id="pi_x")
+    fake_gateway.refund_status = "failed"
+    client.force_login(employee)
+
+    response = client.post(cancel_url(order), {"reason": "Out of ice"}, **HTMX)
+
+    assert "wasn&#x27;t cancelled" in response.content.decode()
+    assert Order.objects.get(pk=order.pk).status == Order.Status.PLACED
+
+
+def test_cancel_without_htmx_redirects_to_the_order_page(client, employee):
+    order = cash_order(employee)
+    client.force_login(employee)
+
+    response = client.post(cancel_url(order), {"reason": "Wrong drink"})
+
+    assert response.status_code == 302 and response.url == detail_url(order)
+    assert Order.objects.get(pk=order.pk).status == Order.Status.CANCELLED

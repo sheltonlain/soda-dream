@@ -13,6 +13,7 @@ class FakeGateway:
         self.payments = {}  # processor_id -> PaymentResult
         self.refunds = []  # (processor_id, amount_cents)
         self.refund_status = gateway.SUCCEEDED
+        self._refund_keys = {}  # idempotency_key -> RefundResult
         self._ids = itertools.count(1)
 
     # The gateway interface ------------------------------------------------------------------------
@@ -34,10 +35,21 @@ class FakeGateway:
     def get_payment(self, processor_id):
         return self.payments.get(processor_id) or PaymentResult(status=gateway.ERROR, error="No such payment.")
 
-    def refund(self, processor_id, amount_cents):
-        if self.refund_status != gateway.FAILED:
-            self.refunds.append((processor_id, amount_cents))
-        return RefundResult(status=self.refund_status, processor_id=processor_id)
+    def refund(self, processor_id, amount_cents, idempotency_key=""):
+        """Like Stripe: a repeated key returns the first result, and a payment can't be refunded past its amount."""
+        if idempotency_key in self._refund_keys:
+            return self._refund_keys[idempotency_key]
+        refunded = sum(amount for pid, amount in self.refunds if pid == processor_id)
+        charged = self.payments[processor_id].amount_cents if processor_id in self.payments else None
+        if charged is not None and refunded + amount_cents > charged:
+            result = RefundResult(status=gateway.FAILED, processor_id=processor_id, error="Already refunded.")
+        else:
+            result = RefundResult(status=self.refund_status, processor_id=processor_id)
+            if self.refund_status != gateway.FAILED:
+                self.refunds.append((processor_id, amount_cents))
+        if idempotency_key:
+            self._refund_keys[idempotency_key] = result
+        return result
 
     # Test helpers ---------------------------------------------------------------------------------
 
