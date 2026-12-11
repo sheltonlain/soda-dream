@@ -28,6 +28,27 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Removed phase 20 (customer phone change) from scope
+
+### Prompts
+1. @plans/soda-dream.md I've decided that the ability for customers to change their own phone numbers is out of
+   scope. Let's remove phase 20. We need to document this change. Please make a note of it and leave a space for
+   me to write why I decided to remove it in my own words.
+2. Update PROMPTS.md and commit these changes, including @plans/soda-dream.md
+
+### Summary
+- **Outcome:** Phase 20 in the plan was replaced by a dated "removed" note with a placeholder for the user's
+  reason, which the user then filled in themselves. Phases 21–23 kept their numbers, because code comments,
+  `prototypes/admin-style.html`, and this log already refer to them. "Phone change" was dropped from the accounts
+  app's duties and `/account/phone/` from the URL list. In the PRD, stories 6 and 7 are struck through but keep
+  their numbers. Phone change was removed from the Solution, phone verification rules, and Account page text. It
+  was added to Out of Scope, and a dated Further Notes entry points to the reason in the plan. CLAUDE.md now says
+  "23 phases, Phase 20 removed". No code changed; no phone-change code existed yet.
+- **Deviations:** None. Claude chose not to renumber later phases and to keep a single reason placeholder (in the
+  plan) rather than one in each document.
+- **Sideways:** None. `prototypes/customer-account.html` still mentions phone change in its header comment; it
+  was left as is because prototypes are UI references only.
+
 ## 2026-12-10 — Implemented phase 18: POS rewards and gift cards
 
 ### Prompts

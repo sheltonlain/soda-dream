@@ -8,14 +8,14 @@ Durable decisions that apply across all phases:
 
 - **Stack**: Python, Django, SQLite, uv; Tailwind CSS + DaisyUI via django-tailwind-cli; HTMX + django-htmx; Ruff; pytest + pytest-django + factory_boy; Pillow; Stripe (test mode). Time zone America/Chicago, timezone-aware datetimes.
 - **Project layout**: settings in a `config` project package; four apps split by business area:
-  - **accounts**: User, RewardsAccount, PointsTransaction; signup, phone verification, linking, phone change, the shared role-check helper (decorator + mixin).
+  - **accounts**: User, RewardsAccount, PointsTransaction; signup, phone verification, linking, the shared role-check helper (decorator + mixin).
   - **menu**: MenuCategory, MenuItem, Size, MenuItemSize, AddInCategory, AddIn, RewardItem; menu query function; sold-out toggles; admin menu pages.
   - **orders**: Order, OrderItem, OrderItemAddIn, OrderStatusChange, StoreHours, SlotOverride, StoreSettings; cart, checkout services, status changes, available slots, board, POS, staff order query function, admin slot/settings pages.
   - **payments**: Payment, GiftCard, GiftCardTransaction; the processor-neutral payment gateway module; gift card redeem, reload, claim, release.
   - Cross-app links that would create circular imports use string model references.
 - **Custom User** (subclass of Django's abstract user, with a `role` field) exists before the first migration.
 - **URLs** (app-namespaced: `accounts:`, `menu:`, `orders:`, `payments:`):
-  - Customer: `/` (menu), `/menu/<slug>/` (customize item), `/cart/`, `/checkout/`, `/checkout/complete/` (payment return), `/orders/`, `/orders/<pk>/` (tracker / receipt), `/rewards/`, `/account/`, `/account/phone/`, `/account/gift-cards/…`
+  - Customer: `/` (menu), `/menu/<slug>/` (customize item), `/cart/`, `/checkout/`, `/checkout/complete/` (payment return), `/orders/`, `/orders/<pk>/` (tracker / receipt), `/rewards/`, `/account/`, `/account/gift-cards/…`
   - Auth: `/accounts/signup/`, `/accounts/login/`, `/accounts/logout/`, `/accounts/verify-phone/`
   - Staff: `/staff/board/`, `/staff/orders/` (history), `/staff/orders/<pk>/` (detail drawer), `/staff/orders/<pk>/advance/`, `/staff/orders/<pk>/cancel/`, `/staff/pos/…`, `/staff/sold-out/`
   - Admin custom pages: `/manage/menu-items/…`, `/manage/add-ins/…`, `/manage/slot-overrides/…`, `/manage/settings/`
@@ -393,20 +393,13 @@ The gift cards section of `/account/` (under `/account/gift-cards/…`): each ca
 
 ---
 
-## Phase 20: Change phone number
+## Phase 20: Change phone number (removed)
 
-**User stories**: 6, 7
+**Removed on 2026-12-10.** Customers changing their own phone number is now out of scope, so this phase won't be built. User stories 6 and 7 are dropped, and `/account/phone/` won't exist. The phone stays fixed after signup verification. The later phases keep their numbers (21–23) so existing references to them still work.
 
-### What to build
+**Why it was removed:**
 
-On `/account/phone/`, a customer enters a new number and verifies it with the same code flow. On success the rewards account's phone moves to the new number (points and cards stay). If the new number already belongs to a different rewards account, the change is blocked with a message telling them to ask staff.
-
-### Acceptance criteria
-
-- [ ] The old number keeps working until the new one is verified.
-- [ ] Successful verification updates the rewards account's phone in one transaction.
-- [ ] A number owned by another rewards account is rejected with the "ask staff" message.
-- [ ] Same code rules (hashed, 10-minute expiry, 5 attempts, 60-second resend) apply.
+> After some consideration, I decided that customers should not be able to change their own phone numbers. We run into the issue of customers trying to change their number to one that is already associated with an account. In a real world scenario, this would be convenient for customers, but for the scope of this project, I feel that it is an unnecessary extra step. In the theorhetical real world, this is a small shop, so the customer could easily be assisted by calling the shop or walking in. Our admin could easily update their information. If the shop grew, then we could start changing phone numbers online and implement email verification as well
 
 ---
 

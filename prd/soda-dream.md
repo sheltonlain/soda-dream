@@ -10,7 +10,7 @@ Staff have no shared view of what to make next. Online and walk-in orders arrive
 
 A Django web app with three roles: customer, employee, and admin.
 
-- **Customers** browse a menu with category tabs, customize drinks (sizes, add-ins, or Build Your Own), choose a 15-minute pickup slot for today or tomorrow, apply rewards and gift cards, pay by card, and track the order live until pickup. They can see their own order history, points history, and gift cards, give a gift card away, and change their phone number.
+- **Customers** browse a menu with category tabs, customize drinks (sizes, add-ins, or Build Your Own), choose a 15-minute pickup slot for today or tomorrow, apply rewards and gift cards, pay by card, and track the order live until pickup. They can see their own order history, points history, and gift cards, and give a gift card away.
 - **Employees** work from a live order board that shows what is due, late, or waiting. They move orders forward with one tap, cancel orders with a required reason (refunds are automatic), and ring up walk-ins on a fast point-of-sale screen that links rewards by phone number, redeems rewards, and records cash, store-terminal, or gift card payments. They can mark items sold out.
 - **Admins** can do everything employees can, plus manage menu items (with photos, sizes, and prices), add-ins, store settings, and slot overrides, including a one-click "pause online orders" button.
 
@@ -24,8 +24,8 @@ Everything customer-related is tied to a rewards account identified by a unique 
 3. As a customer who has earned points in-store, I want my verified online account to link to my existing in-store rewards account, so that my points and gift cards carry over.
 4. As an unverified customer, I want a clear banner telling me to verify my phone, so that I know why I can't check out yet.
 5. As a customer, I want to request a new code after 60 seconds if mine didn't arrive, so that I'm not stuck.
-6. As a customer, I want to change my phone number by verifying the new number with a code, so that my rewards account moves with me.
-7. As a customer, I want to be told if my new phone number already has its own rewards account, so that I know to ask staff.
+6. ~~As a customer, I want to change my phone number by verifying the new number with a code, so that my rewards account moves with me.~~ (Removed 2026-12-10; see Further Notes.)
+7. ~~As a customer, I want to be told if my new phone number already has its own rewards account, so that I know to ask staff.~~ (Removed 2026-12-10; see Further Notes.)
 8. As a customer, I want to log in and out, so that my account stays private.
 
 ### Customer: menu
@@ -209,12 +209,12 @@ Everything customer-related is tied to a rewards account identified by a unique 
 
 ### Phone verification (simulated SMS)
 - Every signup must verify its phone before checking out or linking to a rewards account. A 6-digit code is sent through a small SMS module whose development backend prints to the console. The code is stored hashed, expires in 10 minutes, allows 5 attempts, and can be resent after 60 seconds.
-- Once verified, the account links to the existing rewards account for that phone (keeping its points and cards) or a new one is created. Phone changes use the same flow and move the rewards account, and are blocked if the new number already has its own account.
+- Once verified, the account links to the existing rewards account for that phone (keeping its points and cards) or a new one is created.
 
 ### Pages and UI
 - **Customer navbar:** Menu · Orders · Rewards (with the points count inside the button) · Account · Cart.
 - **Menu:** category tabs with All and match counts; a card grid of 12 per page; compact search and sort on the heading row; the category badge on cards only on the All tab; sold-out cards faded.
-- **Orders page:** live tracker (polls every 15 seconds and stops when finished) plus past orders with a status filter, pagination, and a receipt view. **Rewards page:** balance, reward items, points history. **Account page:** profile (with phone change) and gift cards (history, give away, add code).
+- **Orders page:** live tracker (polls every 15 seconds and stops when finished) plus past orders with a status filter, pagination, and a receipt view. **Rewards page:** balance, reward items, points history. **Account page:** profile and gift cards (history, give away, add code).
 - **Staff:** a live board (polls every 10 seconds and pauses while typing) with urgency colors and countdowns, an Upcoming lane, a Find order box, ready timers, and a detail drawer shared with the history page; the order history page is the staff "main list"; the POS screen (search, Popular tab, Build Your Own, tap-to-edit, notes, customer name, completion screen); sold-out toggles.
 - **Admin:** custom management pages for menu items (photo, sizes formset, allowed add-in categories, popular, archive), add-ins, slot overrides (with "Pause online orders today"), and store settings. Django admin handles sizes, menu categories, add-in categories, reward items, store hours, and user roles.
 - **Search, sort, filter, pagination:** both main lists (customer menu, staff order history) use a plain Django form, a dedicated query function with a whitelist of allowed sorts, and Django's Paginator. Choices live in URL query parameters, and the same view returns either the full page or just the results partial for HTMX requests.
@@ -234,6 +234,7 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - Stripe webhooks (stretch goal). If a customer closes the tab after paying but before the redirect, the order isn't placed. This is a known, documented gap, and a `payment_intent.succeeded` webhook is the fix. Saving checkout choices on the order and locking the order row during completion are in scope now, so a webhook can be added later without changing the checkout logic. See `research/stripe-demo-payments.md`, section 9.
 - Selling gift cards online (the models are prepared: optional order on Payment, and a reserved purchase transaction type).
 - Merging two existing rewards accounts.
+- Customers changing their own phone number (removed 2026-12-10; see Further Notes).
 - Booking pickups beyond tomorrow.
 - Per-slot custom capacity beyond StoreHours defaults and SlotOverrides.
 - Per-size sold-out flags, size-based add-in prices, and per-category tax rates.
@@ -254,3 +255,4 @@ Everything customer-related is tied to a rewards account identified by a unique 
 - Admin screens split between custom pages and Django admin can move later without changing models or validation, because the rules live in model `clean()` methods and shared forms.
 - Changed during Phase 7 (2026-12-09): pickup booking was widened from today only to today or tomorrow, so customers can order after hours for the next morning. Sold-out labels drop "today".
 - Changed during Phase 18 (2026-12-10): RewardsAccount gained an optional walk-in name, so staff can confirm who they're redeeming points for. Staff can enter it when creating the account or edit it on the POS, and the first in-store order fills it in from the ticket's name if it's blank (an existing name is never overwritten automatically). Once the account links to an online account, that account's name is shown instead.
+- Changed before Phase 19 (2026-12-10): customers can no longer change their own phone number. User stories 6 and 7 and plan Phase 20 were removed; a customer's phone stays fixed after signup verification. The reason is recorded under Phase 20 in `plans/soda-dream.md`.

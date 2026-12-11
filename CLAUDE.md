@@ -2,7 +2,7 @@
 
 Soda Dream: Django ordering app for a drink shop (customers order ahead, staff run a live board + POS, admins manage menu/slots). Class project (CIDM 3312). Local only, no deployment.
 
-Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) and `plans/soda-dream.md` (23 phases, URLs, acceptance criteria). Read the relevant phase before building it. Files in `prototypes/` are UI references only; don't reuse their code.
+Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) and `plans/soda-dream.md` (23 phases, Phase 20 removed; URLs, acceptance criteria). Read the relevant phase before building it. Files in `prototypes/` are UI references only; don't reuse their code.
 
 ## Tech stack
 
