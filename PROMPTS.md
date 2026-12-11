@@ -28,6 +28,23 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-11 — README demo walkthroughs for each account type
+
+### Prompts
+1. Update the README to have a demo walkthrough for each different account type. We want to quickly showcase all of the major features we have built across account types.
+2. Update PROMPTS.md, commit, and push
+
+### Summary
+- **Outcome:** Added a "Walkthroughs" section to `README.md` under the demo logins table, with numbered steps for
+  `customer` (menu, Build Your Own, cart, checkout with reward and gift card, live tracker, rewards, wallet, access
+  rules, sign-up with the walk-in phone), `employee` (live board, advancing, Find, drawer, cancel with refund, order
+  history, a full POS sale, sold-out toggles, access rules), and `admin` (menu items, add-ins, slot overrides, pause
+  button, store settings, Django admin). Steps use the codes, phones, and orders `seed_demo` creates. No code changes.
+- **Deviations:** None; no follow-up questions were asked.
+- **Sideways:** The first draft had wrong board button labels ("Start", "Ready") and suggested `/orders/1/` as
+  someone else's order (it could be the customer's own); both were caught by checking the code and fixed. The
+  walkthrough was checked against templates, URLs, and seed data, not clicked through in a browser.
+
 ## 2026-12-10 — Implemented phase 23: final demo seed and README
 
 ### Prompts

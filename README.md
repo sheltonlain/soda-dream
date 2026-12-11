@@ -120,6 +120,83 @@ After `seed_demo`, log in at <http://127.0.0.1:8000/accounts/login/>. Every logi
 | `employee` | Employee | Staff board (`/staff/board/`), order history (`/staff/orders/`), POS (`/staff/pos/`), sold-out toggles (`/staff/sold-out/`) |
 | `admin` | Admin | Everything staff can do, plus `/manage/` (menu items, add-ins, slot overrides, pause button, settings) and Django admin (`/admin/`) |
 
+### Walkthroughs
+
+A quick tour of the main features for each account type, about 5 minutes each. For the live updates, use two
+browser windows (one normal, one private) so you can stay logged in as a customer and as staff at the same time.
+
+#### Customer (`customer`)
+
+1. **Browse the menu** at `/`. Switch category tabs, search for "cherry", and sort by price. The filters stay in
+   the URL, so Back and reload keep them. Sold-out items (Peach Sunrise, Lemon Cookie) show but can't be ordered.
+2. **Customize a drink.** Open **Build Your Own Soda**, pick a size, and try adding it with no base: you must
+   choose exactly one. Peach is sold out in Flavors. Add it to your cart.
+3. **Edit the cart** at `/cart/`. The three saved items are already there. Change a quantity or edit a line's
+   size and add-ins; the totals update in place.
+4. **Check out** at `/checkout/`:
+   - Pick a pickup slot. Slots fill up, respect the 15-minute lead time, and tomorrow's last hour is closed
+     (the sample early-close override).
+   - Under Rewards, apply **Free Treat** to the Sugar Cookie. Its price drops to $0 and the points are spent only
+     once the order is placed.
+   - Add gift card **`DEMO-2026-GIFT-0050`**. It covers the whole order, so you can place it with no card.
+     (With Stripe keys, pay with **4242 4242 4242 4242** instead, or try the declined card
+     **4000 0000 0000 0002**: nothing is charged and the cart stays.)
+   - Place the order and see the receipt.
+5. **Track orders** at `/orders/`. Today's Cherry Limeade order shows a live tracker. In the staff window, advance
+   it on the board: the tracker moves along within 15 seconds. Below, the history has two pages, a status filter,
+   and a cancelled order showing the staff's reason and its refund.
+6. **Rewards** at `/rewards/`: your points balance, which rewards you can afford, progress toward the rest, and a
+   points history linked to orders. Points are earned when an order is picked up.
+7. **Gift card wallet** at `/account/`. Card `••••RD25` has a partly used balance; open its History. Click
+   **Give away** to remove it from your wallet and show its code once to share. Add a card by code here too.
+8. **Access rules:** visit `/staff/board/` or `/manage/` (403 Forbidden). Open one of your orders, then change
+   the number in the URL to an order that isn't yours: 404.
+
+To see a new customer sign up, log out and follow [Signing up a new customer](#signing-up-a-new-customer). Use
+phone **806-555-0199** and the 60 points Riley earned at the counter show up on the new account's Rewards page.
+
+#### Employee (`employee`)
+
+1. **Live board** at `/staff/board/`. Orders sit in Placed, Preparing, and Ready columns and refresh every 10
+   seconds. The colored edge shows urgency (amber, then red, for orders waiting too long); later and tomorrow's
+   pickups wait in the collapsed **Upcoming** lane. Line notes such as "light ice" are highlighted.
+2. **Move orders along.** Click a card's button (Start preparing, Mark ready, Picked up) to advance it. Statuses only move
+   forward, and each change is logged. Advance Casey Customer's online order and watch the customer's tracker.
+3. **Find and inspect.** Type a name, an order number, or phone **806-555-0199** in Find. Click a card to open the
+   detail drawer with its lines, payments, and status timeline.
+4. **Cancel with a refund.** In the drawer, open **Cancel order…**, enter a reason, and confirm. Online orders are
+   paid by gift card, so the refund happens for real and the customer sees the reason on their order.
+5. **Order history** at `/staff/orders/`. Filter by status, type (online / in store), and day; search by name,
+   phone, or number; and sort by time, pickup time, total, or name. Open an order for its full detail.
+6. **Ring up a walk-in** at `/staff/pos/`:
+   - Tap items from Popular or a category tab. Drinks open a picker for size and add-ins; add a **+ Note** to a line.
+   - Enter the customer's name, then look up phone **806-555-0199** (Riley Walker, 60 points). Reward buttons
+     appear on eligible lines: use **Free Treat** on a cookie.
+   - Apply gift card **`DEMO-COUN-TERC-ARD5`** ($5). The amount due drops.
+   - Choose **Cash**, enter the amount received to see the change, or choose **Store terminal**. Then click
+     **Send to board as Preparing**. The order shows up on the board.
+7. **Sold out** at `/staff/sold-out/`. Toggle an item or add-in (say, Cherry Limeade). Refresh the customer menu:
+   it now shows as sold out. Toggle it back.
+8. **Access rules:** `/manage/` returns 403, and `/admin/` won't let an employee in.
+
+#### Admin (`admin`)
+
+Admins can use everything above (board, POS, history, sold out) plus:
+
+1. **Menu items** at `/manage/menu-items/`. Create an item: pick a category, turn sizes on for a drink (a price for
+   each size) or off for a treat (one price), choose which add-in groups it allows, and upload a photo. It shows
+   on the customer menu right away. **Archive** an item to hide it without deleting its order history.
+2. **Add-ins** at `/manage/add-ins/`. Add or edit add-ins and their prices, or archive one.
+3. **Slot overrides** at `/manage/slot-overrides/`. See tomorrow's sample early close, then add your own (for
+   example, a rush hour with fewer orders per slot). The customer's pickup slots change to match.
+4. **Pause online orders.** Click **Pause online orders for the rest of today**. In the customer window, checkout
+   now has no pickup slots left today; orders already placed are untouched. Delete the pause override to reopen.
+5. **Store settings** at `/manage/settings/`: tax rate, pickup lead time, orders per slot, and the board's Upcoming
+   window. Change the tax rate and the cart totals follow; placed orders keep their saved totals.
+6. **Back office** at `/admin/` (Django admin). Browse orders, payments and refunds, gift cards, users and
+   rewards accounts, store hours, and reward items. Menu items and add-ins are read-only here; they're edited on
+   `/manage/`.
+
 ### What the demo shop contains
 
 - **Menu:** 16 items in 5 categories, including Build Your Own (pick exactly one base) and a few sold-out items and
