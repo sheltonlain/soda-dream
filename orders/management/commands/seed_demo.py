@@ -108,6 +108,14 @@ BOARD_ORDERS = [
     ("Taylor", Order.Status.READY, 25, None, [("Chocolate Chip Cookie", "Regular", 2, {})]),
 ]
 
+# Orders from earlier today that are already finished, so today has every status (history page, "Today" filter):
+# (regular's username or a walk-in's name, minutes since placed, cancel reason or "" for picked up, lines).
+TODAY_FINISHED = [
+    ("jordan", 150, "", [("Strawberry Dream", "Small", 1, {"Vanilla": 1})]),
+    ("Quinn", 110, "", [("Root Beer Float", "Large", 1, {}), ("Sugar Cookie", "Regular", 1, {})]),
+    ("riley", 80, "Customer called: can't make it today.", [("Blue Lagoon", "Medium", 1, {})]),
+]
+
 # The demo customer's past orders, all picked up: (days ago, hour placed, rung up in store, lines as in DEMO_CART).
 # Twelve fill more than one page of the Orders page. In-store ones were linked to their rewards account by phone.
 CUSTOMER_HISTORY = [
@@ -368,7 +376,10 @@ class Command(BaseCommand):
         return card or GiftCard.issue(HOUSE_GIFT_CARD_BALANCE, code=HOUSE_GIFT_CARD_CODE)
 
     def seed_board_orders(self):
-        """Today's orders in every board column, once a day. Needs the demo employee (DEMO_PASSWORD)."""
+        """Today's orders in every status (board columns plus a few finished), once a day.
+
+        Needs the demo employee (DEMO_PASSWORD).
+        """
         employee = User.objects.filter(username="employee").first()
         if employee is None:
             return
@@ -377,11 +388,22 @@ class Command(BaseCommand):
         if Order.objects.filter(placed_by__username__in=regulars, created_at__date=now.date()).exists():
             return  # already seeded today; real orders placed today don't count
         self.seed_regulars()
+        start_of_day = now.replace(hour=0, minute=1, second=0, microsecond=0)
+        for who, minutes_ago, reason, lines in TODAY_FINISHED:
+            placed_at = max(now - timedelta(minutes=minutes_ago), start_of_day)  # stays today just after midnight
+            pickup = placed_at + timedelta(minutes=20) if who in regulars else None
+            status = Order.Status.CANCELLED if reason else Order.Status.PICKED_UP
+            self.seed_board_order(who, status, placed_at, pickup, lines, employee, cancel_reason=reason)
         next_slot = now.replace(second=0, microsecond=0) + timedelta(minutes=-now.minute % SLOT_MINUTES)
         for who, status, minutes_ago, slots_ahead, lines in BOARD_ORDERS:
             pickup = None if slots_ahead is None else next_slot + timedelta(minutes=SLOT_MINUTES * slots_ahead)
             self.seed_board_order(who, status, now - timedelta(minutes=minutes_ago), pickup, lines, employee)
-        self.stdout.write(self.style.SUCCESS(f"Seeded {len(BOARD_ORDERS)} of today's orders on the staff board."))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Seeded {len(BOARD_ORDERS)} of today's orders on the staff board "
+                f"and {len(TODAY_FINISHED)} finished earlier today."
+            )
+        )
 
     def seed_regulars(self):
         """The online regulars (no demo login) and their rewards accounts, once."""

@@ -449,8 +449,8 @@ Finish `seed_demo`: a full menu (including Build Your Own and sold-out items), r
 
 ### Acceptance criteria
 
-- [ ] On a fresh database, one command produces a shop where every workflow in this plan can be tried.
-- [ ] Reset clears and re-seeds without errors; running twice without reset doesn't duplicate data.
-- [ ] Demo password comes from the environment; no secrets are committed.
-- [ ] README Demo section lists logins, the Stripe test card, the seeded gift card, and the documented gaps. Steps to install, configure, migrate, load sample data, run the application, and run tests. Include demonstration account access.
+- [x] On a fresh database, one command produces a shop where every workflow in this plan can be tried.
+- [x] Reset clears and re-seeds without errors; running twice without reset doesn't duplicate data.
+- [x] Demo password comes from the environment; no secrets are committed.
+- [x] README Demo section lists logins, the Stripe test card, the seeded gift card, and the documented gaps. Steps to install, configure, migrate, load sample data, run the application, and run tests. Include demonstration account access.
 

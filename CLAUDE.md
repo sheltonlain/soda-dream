@@ -56,4 +56,5 @@ Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) 
 - Before committing: `uv run pytest` and `uv run ruff check`.
 - Secrets come from `.env`; keep `.env.example` committed with variable names only.
 - `seed_demo` (built on the test factories) is extended in every phase so each phase can be demoed.
+- `README.md` is the setup/demo guide: update its Demo section when `seed_demo` changes.
 - `PROMPTS.md`: only append a session log when the user asks. Newest at the top, never edit old entries.

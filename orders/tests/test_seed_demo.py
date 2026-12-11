@@ -17,6 +17,7 @@ from orders.management.commands.seed_demo import (
     DEMO_OVERRIDE_REASON,
     HOUSE_GIFT_CARD_CODE,
     STAFF_HISTORY,
+    TODAY_FINISHED,
     WALLET_GIFT_CARD_CODE,
 )
 from orders.models import Order, StoreSettings
@@ -186,7 +187,15 @@ def test_seed_demo_puts_todays_orders_in_every_board_column(settings):
         assert order.status_changes.last().to_status == order.status
     assert [o.customer_name for o in board_orders("806-555-0199")] == ["Alex"]  # the walk-in rewards account
     today = local_now().date()
-    assert list(Order.objects.exclude(status__in=statuses).filter(created_at__date=today)) == [real]
+    finished_today = Order.objects.exclude(status__in=statuses).filter(created_at__date=today).exclude(pk=real.pk)
+    assert finished_today.count() == len(TODAY_FINISHED)  # seeded once, beside the real order
+    assert {o.status for o in finished_today} == {Order.Status.PICKED_UP, Order.Status.CANCELLED}
+    assert {o.order_type for o in finished_today} == {Order.Type.ONLINE, Order.Type.IN_STORE}
+    for order in finished_today:
+        paid = sum(p.amount for p in order.payments.all())
+        assert paid == (0 if order.status == Order.Status.CANCELLED else order.total)
+    today_statuses = set(Order.objects.filter(created_at__date=today).values_list("status", flat=True))
+    assert today_statuses >= set(Order.Status.values) - {Order.Status.CART}  # today has every status
 
     now = local_now()
     window = timedelta(minutes=StoreSettings.load().upcoming_window_minutes)

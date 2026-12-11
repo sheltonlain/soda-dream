@@ -28,6 +28,29 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 23: final demo seed and README
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement hase 23
+2. Yes. Please also add instructions for obtaining free API keys from Stripe.
+3. Everything checks out
+4. Yes to all
+
+### Summary
+- **Outcome:** Most of `seed_demo` already met the phase, so the gaps were filled: a `TODAY_FINISHED` list adds
+  orders from earlier today (an online pickup, a walk-in pickup, and an online cancel refunded to the house gift
+  card), so today has every status. Their times are clamped to today when seeding just after midnight. The board
+  seed test now checks every status today and that payments add up. A new `README.md` covers install (uv), `.env`
+  (secret key generation), free Stripe test keys step by step, migrate, `seed_demo` / `--reset`, running with
+  Tailwind, tests and Ruff, plus a Demo section (logins, test cards, every seeded gift card, walk-in phone,
+  console SMS codes) and the deliberate gaps. A fresh throwaway database was migrated and seeded, rerun, and
+  reset (36 orders each time, every status). 468 tests pass; all four acceptance criteria are ticked; CLAUDE.md
+  gained one line about keeping the README's Demo section in step with `seed_demo`.
+- **Deviations:** No TDD behaviors were selected (seed data and documentation have no good candidates); the user
+  approved building it normally. The user added the Stripe key instructions to the README scope.
+- **Sideways:** A first attempt to check URLs used a guessed name (`orders:board`) that doesn't exist; it was
+  redone by resolving the actual paths. Ruff flagged one docstring over 120 characters, which was wrapped.
+
 ## 2026-12-10 — Implemented phase 22: admin slot overrides, pause button, store settings
 
 ### Prompts
