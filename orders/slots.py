@@ -10,9 +10,7 @@ from .models import SLOT_MINUTES, Order, SlotOverride, StoreHours, StoreSettings
 
 SLOT = timedelta(minutes=SLOT_MINUTES)
 BOOKING_DAYS = 2  # today and tomorrow
-
-# Orders that take up a pickup slot. Carts and cancelled orders don't.
-BOOKED_STATUSES = (Order.Status.PLACED, Order.Status.PREPARING, Order.Status.READY)
+BOOKED_STATUSES = Order.BOOKED_STATUSES
 
 
 @dataclass(frozen=True)
@@ -30,14 +28,14 @@ def _aware(day, clock):
     return timezone.make_aware(datetime.combine(day, clock))
 
 
-def _floor_to_slot(moment):
+def floor_to_slot(moment):
     """The start of the slot `moment` falls in."""
     return moment.replace(minute=moment.minute - moment.minute % SLOT_MINUTES, second=0, microsecond=0)
 
 
 def _round_up_to_slot(moment):
     """The first slot boundary at or after `moment`."""
-    floor = _floor_to_slot(moment)
+    floor = floor_to_slot(moment)
     return floor if floor == moment else floor + SLOT
 
 
@@ -90,7 +88,7 @@ def available_slots(now=None):
 def is_open_now(now=None):
     """True while the store is inside a slot today (regular hours or an override window), even a paused one."""
     now = timezone.localtime(now) if now else local_now()
-    return _floor_to_slot(now) in day_capacities(now.date(), StoreSettings.load())
+    return floor_to_slot(now) in day_capacities(now.date(), StoreSettings.load())
 
 
 def next_opening(now=None, days_ahead=7):

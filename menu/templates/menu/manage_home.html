@@ -16,6 +16,18 @@
       <p class="opacity-70">Bases, flavors, and extras with their prices.</p>
     </div>
   </a>
+  <a href="{% url 'orders:manage_slot_overrides' %}" class="card bg-base-100 shadow-sm hover:shadow-md">
+    <div class="card-body">
+      <h2 class="card-title">Pickup slots</h2>
+      <p class="opacity-70">Overrides for rushes, events, early closes, and holidays, and the pause online orders button.</p>
+    </div>
+  </a>
+  <a href="{% url 'orders:manage_settings' %}" class="card bg-base-100 shadow-sm hover:shadow-md">
+    <div class="card-body">
+      <h2 class="card-title">Store settings</h2>
+      <p class="opacity-70">Tax rate, minimum lead time, upcoming window, and default slot capacity.</p>
+    </div>
+  </a>
   <a href="{% url 'admin:index' %}" class="card bg-base-100 shadow-sm hover:shadow-md">
     <div class="card-body">
       <h2 class="card-title">Back office</h2>

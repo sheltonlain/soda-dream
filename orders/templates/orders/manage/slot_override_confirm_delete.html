@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Delete override · Manage · Soda Dream{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow max-w-lg mx-auto mt-8">
+  <div class="card-body gap-3">
+    <h1 class="card-title text-2xl">Delete this override?</h1>
+    <p>{{ object.date|date:"D M j" }}, {{ object.start_time|time:"g:i A" }} – {{ object.end_time|time:"g:i A" }}: {{ object.reason }}.</p>
+    <p class="opacity-70">Pickup times in that window go back to the store hours. Orders already booked aren't affected.</p>
+    <div class="flex gap-2">
+      <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-error">Delete</button>
+      </form>
+      <a href="{% url 'orders:manage_slot_overrides' %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

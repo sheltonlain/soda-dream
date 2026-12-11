@@ -28,6 +28,42 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 22: admin slot overrides, pause button, store settings
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 22
+2. yes, go ahead
+3. yes, go ahead
+4. yes, go ahead
+5. yes
+6. yes
+7. yes
+8. yes, confirmed
+9. yes to both
+
+### Summary
+- **Outcome:** `pause_online_orders_today(by, now)` in `orders/services.py` (admin-only) adds one 0-capacity
+  override from the current slot (or opening) to the end of today, trims an override in progress, deletes today's
+  later overrides (so an "open late" window is covered too), never touches bookings, and refuses when nothing is
+  left today. Admin pages in `orders/manage_views.py`: `/manage/slot-overrides/` (list with bookings kept, pause
+  button or "closed right now" banner, create, delete) and `/manage/settings/`. `SlotOverrideForm` and
+  `StoreSettingsForm` are shared with Django admin, so overlaps are rejected in both by `SlotOverride.clean()`.
+  `SlotOverride.booked_orders()` counts kept bookings; `BOOKED_STATUSES` moved onto `Order`; `_floor_to_slot`
+  became public. The manage field template gained date/time inputs (15-minute steps). `seed_demo` closes the last
+  hour of tomorrow once per date. Three behaviors were built test-first (pause closes the rest of today but keeps
+  tomorrow; pause folds existing overrides; only admins can pause). 468 tests pass; all five acceptance criteria
+  are ticked; CLAUDE.md gained one line about pausing and the shared forms.
+- **Deviations:** None from the recommendations. The design choices (pause deletes today's later overrides rather
+  than refusing; pause covers today only, so checkout still offers tomorrow; already-closed days get a message)
+  were approved up front. Checkout reuses the existing "No more pickup times today" note rather than saying
+  "paused".
+- **Sideways:** The first RED for behavior 1 was a `NotImplementedError`, not an assertion; the stub was changed
+  to return an empty override. `strftime` with `%-d`/`%-I` doesn't work on Windows, so messages use Django's
+  date formatting. Overlap validation already existed in `SlotOverride.clean()` but had no direct test; one was
+  added during the acceptance check because the criterion asks for it. A `cd` in a Bash call moved the working
+  directory into the templates folder for one step. Ruff flagged a fixture imported into a test module (F811);
+  it was re-exported by assignment instead.
+
 ## 2026-12-10 — Implemented phase 21: admin menu management
 
 ### Prompts

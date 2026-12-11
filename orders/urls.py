@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import pos_views, views
+from . import manage_views, pos_views, views
 
 app_name = "orders"
 
@@ -48,4 +48,18 @@ urlpatterns = [
     path("staff/pos/gift-card/remove/", pos_views.pos_gift_card_remove, name="pos_gift_card_remove"),
     path("staff/pos/send/", pos_views.pos_send, name="pos_send"),
     path("staff/pos/done/<int:pk>/", pos_views.pos_done, name="pos_done"),
+]
+
+urlpatterns += [
+    path("manage/slot-overrides/", manage_views.SlotOverrideListView.as_view(), name="manage_slot_overrides"),
+    path(
+        "manage/slot-overrides/new/", manage_views.SlotOverrideCreateView.as_view(), name="manage_slot_override_create"
+    ),
+    path(
+        "manage/slot-overrides/<int:pk>/delete/",
+        manage_views.SlotOverrideDeleteView.as_view(),
+        name="manage_slot_override_delete",
+    ),
+    path("manage/slot-overrides/pause/", manage_views.pause_online_orders, name="manage_pause_online_orders"),
+    path("manage/settings/", manage_views.StoreSettingsUpdateView.as_view(), name="manage_settings"),
 ]

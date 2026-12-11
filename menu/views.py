@@ -88,7 +88,7 @@ def sold_out_toggle(request, pk, model):
 
 
 class ManageHomeView(RoleRequiredMixin, TemplateView):
-    """Admin management home: links to the menu item and add-in pages and Django admin."""
+    """Admin management home: links to the menu, add-in, pickup slot, and settings pages and Django admin."""
 
     allowed_roles = ADMIN_ROLES
     template_name = "menu/manage_home.html"

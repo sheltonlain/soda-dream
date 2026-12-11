@@ -431,11 +431,11 @@ Custom pages at `/manage/slot-overrides/` to create and delete overrides (date, 
 
 ### Acceptance criteria
 
-- [ ] Overlap validation is tested in model `clean()` and enforced in both the custom page and Django admin.
-- [ ] Pause creates a 0-capacity override from now to closing; checkout immediately shows ordering closed.
-- [ ] Orders already booked in an affected slot stay intact.
-- [ ] Settings changes affect new orders only; old receipts keep their snapshotted tax.
-- [ ] Only admins can access these pages.
+- [x] Overlap validation is tested in model `clean()` and enforced in both the custom page and Django admin.
+- [x] Pause creates a 0-capacity override from now to closing; checkout immediately shows ordering closed.
+- [x] Orders already booked in an affected slot stay intact.
+- [x] Settings changes affect new orders only; old receipts keep their snapshotted tax.
+- [x] Only admins can access these pages.
 
 ---
 

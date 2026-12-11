@@ -6,12 +6,14 @@ from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from accounts.models import PointsTransaction, RewardsAccount
 from payments import gateway
 from payments.models import GiftCard, Payment, ensure_payments_cover
 
-from .models import CENT, Order, sold_out_message
+from . import slots
+from .models import CENT, Order, SlotOverride, StoreSettings, sold_out_message
 from .slots import available_slots
 
 logger = logging.getLogger(__name__)
@@ -345,3 +347,39 @@ def _refund_card(charge, reason):
         return f"{reason} We refunded ${charge.amount} to your card."
     logger.error("Order not placed and refund of %s failed: %s", charge.processor_id, refund.error)
     return f"{reason} We couldn't refund your card automatically. Please ask staff for help."
+
+
+def pause_online_orders_today(by, now=None):
+    """Close online ordering from the current slot to the end of today (admins only).
+
+    The pause is one 0-capacity SlotOverride. Today's overrides that are still to come are folded into it: one in
+    progress is cut short at the pause, later ones are deleted. Bookings already made are kept. Tomorrow is
+    untouched. Returns the pause; raises ValidationError if today has no slots left.
+    """
+    if by.role != by.Role.ADMIN:
+        raise PermissionDenied
+    now = timezone.localtime(now) if now else slots.local_now()
+    today = now.date()
+    starts = sorted(slots.day_capacities(today, StoreSettings.load()))
+    start = slots.floor_to_slot(now)
+    if not starts or starts[-1] < start:
+        raise ValidationError("Online ordering is already closed for the rest of today.")
+    start = max(start, starts[0])  # before opening, the pause starts at opening
+    end = starts[-1] + slots.SLOT
+    with transaction.atomic():
+        # Today's overrides must not overlap the pause: keep the part of one in progress that's
+        # already past, and drop later ones (the pause covers them).
+        later = SlotOverride.objects.filter(date=today, end_time__gt=start.time())
+        later.filter(start_time__gte=start.time()).delete()
+        later.update(end_time=start.time())
+        pause = SlotOverride(
+            date=today,
+            start_time=start.time(),
+            end_time=end.time(),
+            max_orders=0,
+            reason="Online orders paused",
+            created_by=by,
+        )
+        pause.full_clean()
+        pause.save()
+        return pause

@@ -14,6 +14,7 @@ from orders.management.commands.seed_demo import (
     COUNTER_GIFT_CARD_CODE,
     CUSTOMER_HISTORY,
     DEMO_GIFT_CARD_CODE,
+    DEMO_OVERRIDE_REASON,
     HOUSE_GIFT_CARD_CODE,
     STAFF_HISTORY,
     WALLET_GIFT_CARD_CODE,
@@ -111,6 +112,19 @@ def test_seed_demo_creates_store_hours_and_settings():
 
     assert StoreHours.objects.count() == 7
     assert StoreSettings.objects.get().tax_rate == Decimal("0.0825")
+
+
+@pytest.mark.django_db
+def test_seed_demo_closes_the_last_hour_tomorrow_once():
+    from orders.models import SlotOverride
+
+    call_command("seed_demo")
+    call_command("seed_demo")
+
+    override = SlotOverride.objects.get()
+    assert override.date == local_now().date() + timedelta(days=1)
+    assert override.max_orders == 0
+    assert override.reason == DEMO_OVERRIDE_REASON
 
 
 @pytest.mark.django_db

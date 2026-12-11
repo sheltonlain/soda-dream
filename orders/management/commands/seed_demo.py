@@ -27,6 +27,7 @@ DRINK_SIZES = ["Small", "Medium", "Large"]
 
 # Store hours by weekday (0 = Monday): (open, close). Every day is open so the demo works any day.
 STORE_HOURS = {day: (time(7), time(21)) for day in range(6)} | {6: (time(10), time(18))}
+DEMO_OVERRIDE_REASON = "Early close: staff training"
 
 # (username, role, first name, last name, phone or None). Logins use DEMO_PASSWORD from .env.
 DEMO_USERS = [
@@ -525,6 +526,21 @@ class Command(BaseCommand):
                 f"Store hours set for 7 days; {settings_row.default_slot_capacity} orders per 15-minute slot."
             )
         )
+        self.seed_slot_override()
+
+    def seed_slot_override(self):
+        """An early close tomorrow, so /manage/slot-overrides/ has an example. Once per date."""
+        tomorrow = local_now().date() + timedelta(days=1)
+        close = STORE_HOURS[tomorrow.weekday()][1]
+        start = time(close.hour - 1, close.minute)
+        if SlotOverride.objects.filter(date=tomorrow, start_time__lt=close, end_time__gt=start).exists():
+            return
+        override = SlotOverride(
+            date=tomorrow, start_time=start, end_time=close, max_orders=0, reason=DEMO_OVERRIDE_REASON
+        )
+        override.full_clean()
+        override.save()
+        self.stdout.write(self.style.SUCCESS(f"Tomorrow closes an hour early ({start:%H:%M}): {DEMO_OVERRIDE_REASON}."))
 
     def seed_users(self):
         password = settings.DEMO_PASSWORD

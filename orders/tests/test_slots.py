@@ -104,3 +104,22 @@ def test_tomorrow_is_bookable_from_opening_with_its_own_capacity(open_2_to_4):
     ]
     # Never further ahead than tomorrow.
     assert all(timezone.localtime(s.start).date() <= tomorrow for s in available_slots(now=at(13, 0)))
+
+
+@pytest.mark.django_db
+def test_override_clean_rejects_overlaps_on_the_same_date_only():
+    from django.core.exceptions import ValidationError
+
+    existing = SlotOverride.objects.create(date=TODAY, start_time=time(15), end_time=time(16), max_orders=0, reason="x")
+
+    def candidate(start, end, day=TODAY):
+        return SlotOverride(date=day, start_time=start, end_time=end, max_orders=1, reason="y")
+
+    for start, end in [(time(14, 30), time(15, 15)), (time(15, 15), time(15, 30)), (time(15, 45), time(17))]:
+        with pytest.raises(ValidationError, match="overlaps"):
+            candidate(start, end).full_clean()
+    candidate(time(14), time(15)).full_clean()  # touching the start is fine
+    candidate(time(16), time(17)).full_clean()  # touching the end is fine
+    candidate(time(15), time(16), day=TODAY + timedelta(days=1)).full_clean()  # another date
+    existing.max_orders = 2
+    existing.full_clean()  # editing an override doesn't clash with itself

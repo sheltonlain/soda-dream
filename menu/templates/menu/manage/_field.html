@@ -37,6 +37,11 @@
         </div>
       {% endif %}
       <input type="file" name="{{ field.html_name }}" id="{{ field.id_for_label }}" accept="image/*" class="file-input file-input-bordered w-full">
+    {% elif wt == "date" or wt == "time" %}
+      <input type="{{ wt }}" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+             value="{% if wt == 'time' %}{{ field.value|time:'H:i'|default:field.value|default_if_none:'' }}{% else %}{{ field.value|date:'Y-m-d'|default:field.value|default_if_none:'' }}{% endif %}"
+             {% if wt == 'time' %}step="900"{% endif %}
+             class="input input-bordered w-full {% if field.errors %}input-error{% endif %}">
     {% else %}
       <input type="{% if wt == 'number' %}number{% else %}text{% endif %}" name="{{ field.html_name }}" id="{{ field.id_for_label }}"
              value="{{ field.value|default_if_none:'' }}" {% if wt == 'number' %}step="any" min="0"{% endif %}

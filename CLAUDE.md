@@ -36,6 +36,7 @@ Source of truth: `prd/soda-dream.md` (requirements, data model, business rules) 
 - Menu prices: `MenuItem.has_sizes` drinks get a price for every `Size.objects.drink_sizes()`; treats get one price in the hidden `Size.objects.one_size()`. Show sizes with `MenuItemSize.size_label` (blank for the one size).
 - Menu items and add-ins are edited only on `/manage/`. Django admin ("Back office", django-unfold) shows them read-only; ModelAdmins inherit `unfold.admin` classes, not Django's.
 - Sold out changes only through `set_sold_out(sold_out, user)` on `MenuItem` / `AddIn` (staff only). It's separate from `is_active` (archiving).
+- Pause online orders only through `orders.services.pause_online_orders_today` (admin-only; folds today's later overrides into one 0-capacity override; never touches bookings). Slot overrides and store settings are edited on `/manage/` and in Django admin through the shared `SlotOverrideForm` / `StoreSettingsForm`.
 - Main lists (menu, staff order history): plain form → query function with a sort whitelist → Paginator. State goes in URL params. The same view returns the full page or the results partial when `request.htmx`.
 - HTMX history snapshots are off (`historyCacheSize: 0` in `base.html`): Back reloads the URL, so views must rebuild full state from URL params.
 

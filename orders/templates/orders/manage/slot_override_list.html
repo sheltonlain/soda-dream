@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Pickup slots · Manage · Soda Dream{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-3xl font-bold">Pickup slots</h1>
+  <a href="{% url 'orders:manage_slot_override_create' %}" class="btn btn-primary">New override</a>
+</div>
+{% include "menu/manage/_nav.html" with active="slots" %}
+
+<div class="card bg-base-100 shadow-sm mb-4 {% if paused_now %}border border-warning{% endif %}">
+  <div class="card-body flex-row flex-wrap items-center justify-between gap-3">
+    <div>
+      {% if paused_now %}
+        <h2 class="card-title">Online orders are closed right now</h2>
+        <p class="opacity-70">Until {{ paused_now.end_time|time:"g:i A" }} ({{ paused_now.reason }}). Delete that override below to reopen.</p>
+      {% else %}
+        <h2 class="card-title">Shop overwhelmed?</h2>
+        <p class="opacity-70">Stop new online pickups for the rest of today. Orders already booked are kept, and tomorrow stays open.</p>
+      {% endif %}
+    </div>
+    {% if not paused_now %}
+      <form method="post" action="{% url 'orders:manage_pause_online_orders' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-warning">Pause online orders for the rest of today</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body p-0">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Window</th><th>Orders per slot</th><th>Reason</th><th>Booked</th><th class="text-right">Actions</th></tr></thead>
+      <tbody>
+      {% for override in overrides %}
+        <tr data-testid="slot-override">
+          <td>{% if override.date == today %}<span class="font-medium">Today</span>{% else %}{{ override.date|date:"D M j" }}{% endif %}</td>
+          <td>{{ override.start_time|time:"g:i A" }} – {{ override.end_time|time:"g:i A" }}</td>
+          <td>{% if override.max_orders == 0 %}<span class="badge badge-error badge-sm">Closed</span>{% else %}{{ override.max_orders }}{% endif %}</td>
+          <td>{{ override.reason }}<div class="text-xs opacity-60">{% if override.created_by %}by {{ override.created_by.get_full_name|default:override.created_by.username }}{% endif %}</div></td>
+          <td>{% with booked=override.booked_orders.count %}{% if booked %}{{ booked }} kept{% else %}<span class="opacity-50">—</span>{% endif %}{% endwith %}</td>
+          <td class="text-right"><a href="{% url 'orders:manage_slot_override_delete' override.pk %}" class="btn btn-ghost btn-xs text-error">Delete</a></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="opacity-70">No overrides from today on. Pickup times follow the store hours.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<p class="text-xs opacity-60 mt-2">An override replaces the orders per slot inside its window, even outside regular hours. 0 closes the window. Store hours are edited in the Back office.</p>
+{% endblock %}

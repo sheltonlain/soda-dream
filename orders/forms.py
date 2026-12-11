@@ -2,7 +2,7 @@ from django import forms
 from django.db.models import Prefetch
 
 from menu.models import MAX_ADD_IN_UNITS, AddIn
-from orders.models import MAX_LINE_QUANTITY, MAX_NOTE_LENGTH, Order
+from orders.models import MAX_LINE_QUANTITY, MAX_NOTE_LENGTH, Order, SlotOverride, StoreSettings
 from orders.queries import (
     CUSTOMER_STATUS_FILTERS,
     STAFF_DEFAULT_SORT,
@@ -139,4 +139,25 @@ class StaffOrderFilterForm(forms.Form):
             "order_type": data.get("type") or "",
             "day": data.get("day"),
             "sort": data.get("sort") or STAFF_DEFAULT_SORT,
+        }
+
+
+class SlotOverrideForm(forms.ModelForm):
+    """Create a slot override. Shared by /manage/slot-overrides/ and Django admin; overlaps are rejected by clean()."""
+
+    class Meta:
+        model = SlotOverride
+        fields = ["date", "start_time", "end_time", "max_orders", "reason"]
+        labels = {"max_orders": "Orders per slot"}
+
+
+class StoreSettingsForm(forms.ModelForm):
+    """Edit the single StoreSettings row. Shared by /manage/settings/ and Django admin."""
+
+    class Meta:
+        model = StoreSettings
+        fields = ["tax_rate", "min_lead_minutes", "upcoming_window_minutes", "default_slot_capacity"]
+        labels = {
+            "min_lead_minutes": "Minimum lead time (minutes)",
+            "upcoming_window_minutes": "Upcoming window (minutes)",
         }

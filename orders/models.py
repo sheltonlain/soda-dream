@@ -1,11 +1,12 @@
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
+from django.utils import timezone
 
 MAX_LINE_QUANTITY = 20
 MAX_NOTE_LENGTH = 60
@@ -80,6 +81,9 @@ class Order(models.Model):
         READY = "ready", "Ready"
         PICKED_UP = "picked_up", "Picked up"
         CANCELLED = "cancelled", "Cancelled"
+
+    # Statuses that take up a pickup slot. Carts and cancelled orders don't.
+    BOOKED_STATUSES = (Status.PLACED, Status.PREPARING, Status.READY)
 
     class Type(models.TextChoices):
         ONLINE = "online", "Online"
@@ -836,3 +840,12 @@ class SlotOverride(models.Model):
             ).exclude(pk=self.pk)
             if overlapping.exists():
                 raise ValidationError("This overlaps another override on the same date.")
+
+    def booked_orders(self):
+        """Orders already booked in this window. An override never changes them: they're kept as they are."""
+        tz = timezone.get_current_timezone()
+        return Order.objects.filter(
+            status__in=Order.BOOKED_STATUSES,
+            pickup_time__gte=datetime.combine(self.date, self.start_time, tzinfo=tz),
+            pickup_time__lt=datetime.combine(self.date, self.end_time, tzinfo=tz),
+        )

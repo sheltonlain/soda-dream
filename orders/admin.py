@@ -1,6 +1,7 @@
 from django.contrib import admin
 from unfold.admin import ModelAdmin, TabularInline
 
+from .forms import SlotOverrideForm, StoreSettingsForm
 from .models import Order, OrderItem, OrderItemAddIn, OrderStatusChange, SlotOverride, StoreHours, StoreSettings
 
 
@@ -49,11 +50,11 @@ class StoreHoursAdmin(ModelAdmin):
 
 @admin.register(SlotOverride)
 class SlotOverrideAdmin(ModelAdmin):
-    """Overlaps are rejected by SlotOverride.clean(). Custom pages arrive in Phase 22."""
+    """Overlaps are rejected by SlotOverride.clean(). Same form as /manage/slot-overrides/."""
 
+    form = SlotOverrideForm
     list_display = ("date", "start_time", "end_time", "max_orders", "reason", "created_by")
     list_filter = ("date",)
-    exclude = ("created_by",)
 
     def save_model(self, request, obj, form, change):
         if not change:
@@ -63,8 +64,9 @@ class SlotOverrideAdmin(ModelAdmin):
 
 @admin.register(StoreSettings)
 class StoreSettingsAdmin(ModelAdmin):
-    """A single row: it can be edited but not added twice or deleted."""
+    """A single row: it can be edited but not added twice or deleted. Same form as /manage/settings/."""
 
+    form = StoreSettingsForm
     list_display = ("__str__", "tax_rate", "min_lead_minutes", "upcoming_window_minutes", "default_slot_capacity")
 
     def has_add_permission(self, request):

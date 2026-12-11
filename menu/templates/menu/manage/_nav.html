@@ -3,5 +3,7 @@
   <a role="tab" href="{% url 'menu:manage_home' %}" class="tab {% if active == 'home' %}tab-active{% endif %}">Overview</a>
   <a role="tab" href="{% url 'menu:manage_items' %}" class="tab {% if active == 'items' %}tab-active{% endif %}">Menu items</a>
   <a role="tab" href="{% url 'menu:manage_add_ins' %}" class="tab {% if active == 'add_ins' %}tab-active{% endif %}">Add-ins</a>
+  <a role="tab" href="{% url 'orders:manage_slot_overrides' %}" class="tab {% if active == 'slots' %}tab-active{% endif %}">Pickup slots</a>
+  <a role="tab" href="{% url 'orders:manage_settings' %}" class="tab {% if active == 'settings' %}tab-active{% endif %}">Settings</a>
   <a role="tab" href="{% url 'admin:index' %}" class="tab">Back office ↗</a>
 </div>
