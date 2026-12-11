@@ -6,6 +6,8 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from menu.models import RewardItem
+from payments.models import GiftCard
+from payments.views import RELEASED_CODE_SESSION_KEY
 
 from .forms import SignupForm, VerifyPhoneForm
 from .models import PointsTransaction, format_phone
@@ -92,3 +94,17 @@ def rewards(request):
         "accounts/rewards.html",
         {"account": account, "balance": balance, "rewards": rewards, "page_obj": page_obj},
     )
+
+
+@role_required(*CUSTOMER_ROLES)
+@require_GET
+def account(request):
+    """Profile and the gift card wallet. A card just given away shows its full code here once."""
+    gift_cards = GiftCard.objects.visible_to(request.user).usable().prefetch_related("transactions")
+    context = {
+        "phone": format_phone(request.user.phone) if request.user.phone else "",
+        "has_rewards_account": getattr(request.user, "rewards_account", None) is not None,
+        "gift_cards": gift_cards,
+        "released_card": request.session.pop(RELEASED_CODE_SESSION_KEY, None),
+    }
+    return render(request, "accounts/account.html", context)

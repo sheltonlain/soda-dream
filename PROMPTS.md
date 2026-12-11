@@ -28,6 +28,44 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 19: customer gift card wallet
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 19
+2. yes, approved
+3. Yes
+4. yes
+5. Go ahead
+6. yes
+7. go on
+8. yes, go ahead
+9. The display fot eh gift card given away box is wonky. How can we fix the UI? In step 6, when I tried to
+   checkout, I got an error: That payment doesn't belong to this order.
+10. manual checks passed, continue
+11. are the claude updates necessary? but yes to prompts and the rest
+
+### Summary
+- **Outcome:** Three behaviors were built test-first: `GiftCard.release(account)` (clears the owner, writes a $0
+  release ledger row, refuses $0 cards and cards the account doesn't own), the `/account/` wallet listing only the
+  customer's own cards with money left (`visible_to(...).usable()`), and a 404 when giving away a card that isn't
+  yours. Then, normally: the `/account/` page (profile with a "call or visit the shop to change your phone" note,
+  wallet with per-card history), add-a-code (`POST /account/gift-cards/add/`, reusing `GiftCard.claim`), give away
+  (`POST /account/gift-cards/<pk>/give-away/`, the full code shown once via a session key popped on the next account
+  page load), the navbar Account link, and a partly used gift card in the demo customer's wallet from `seed_demo`.
+  Gift card URLs live in a new `payments:` URL namespace. 411 tests pass; all four acceptance criteria are ticked.
+- **Deviations:** The user asked whether a proposed CLAUDE.md line (gift card ownership changes only through
+  `claim` / `release`) was necessary; Claude said no, since the existing Ledgers rule and the model methods already
+  cover it, so CLAUDE.md was left unchanged. The order link was dropped from gift card history rows, because a
+  claimed card's history can include the previous owner's orders.
+- **Sideways:** The "given away" box used a DaisyUI `alert` with `flex-col`, but `.alert` is a column grid, so the
+  lines sat side by side; it was rebuilt as a card with a Copy button. During manual checkout of the claimed card,
+  the user got "That payment doesn't belong to this order" even though the Stripe PaymentIntent did belong to the
+  cart: `complete_card_payment` checked ownership before checking whether the payment could be read, so a
+  temporary read failure (no order id) was misreported. This was a Phase 9 bug; the check order was fixed and a
+  test added. The underlying read failure wasn't reproduced. The user's charged-but-unplaced test cart was
+  recovered by clicking Pay again. While restyling, a Python edit saved the template in the Windows codepage,
+  breaking 7 view tests with a UnicodeDecodeError; it was repaired to UTF-8 and the other edited files were checked.
+
 ## 2026-12-10 — Removed phase 20 (customer phone change) from scope
 
 ### Prompts

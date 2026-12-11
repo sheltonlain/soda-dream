@@ -121,6 +121,19 @@ class GiftCard(models.Model):
         card._write_ledger(Decimal("0.00"), GiftCardTransaction.Kind.CLAIM, card.balance)
 
     @transaction.atomic
+    def release(self, account):
+        """Give this card away: clear its owner so someone else can claim it by code. $0 cards can't be released."""
+        card = GiftCard.objects.select_for_update().get(pk=self.pk)
+        if account is None or card.owner_id != account.pk:
+            raise PermissionDenied("This gift card isn't yours to give away.")
+        if not card.is_active or card.balance <= 0:
+            raise ValidationError("This gift card has no balance left, so it can't be given away.")
+        card.owner = None
+        card.save(update_fields=["owner"])
+        self.owner = None
+        card._write_ledger(Decimal("0.00"), GiftCardTransaction.Kind.RELEASE, card.balance)
+
+    @transaction.atomic
     def redeem(self, amount, payment=None):
         """Spend `amount` from this card. Raises ValidationError if the balance is too low."""
         amount = Decimal(amount)

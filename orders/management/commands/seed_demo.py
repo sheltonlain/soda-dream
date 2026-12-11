@@ -52,6 +52,11 @@ COUNTER_GIFT_CARD_BALANCE = Decimal("5.00")
 
 # Pays for today's seeded online orders, so staff can cancel them in the demo and see real refunds (a made-up
 # card charge can't be refunded through the processor). Owned by no one, so it never shows in a wallet.
+# Saved in the demo customer's wallet, partly spent: shows balance, history, and "Give away" on /account/.
+WALLET_GIFT_CARD_CODE = "DEMO-WALL-ETCA-RD25"
+WALLET_GIFT_CARD_BALANCE = Decimal("25.00")
+WALLET_GIFT_CARD_SPENT = Decimal("7.75")
+
 HOUSE_GIFT_CARD_CODE = "DEMO-HOUS-EORD-ERS1"
 HOUSE_GIFT_CARD_BALANCE = Decimal("1000.00")
 
@@ -344,6 +349,18 @@ class Command(BaseCommand):
                 self.style.SUCCESS(f"Unclaimed gift card {card.display_code} has ${card.balance} ({where}).")
             )
 
+    def seed_wallet_gift_card(self, account):
+        """A partly used gift card saved to the demo customer's account, once."""
+        card = GiftCard.objects.filter(code=normalize_gift_card_code(WALLET_GIFT_CARD_CODE)).first()
+        if card is None:
+            card = GiftCard.issue(WALLET_GIFT_CARD_BALANCE, code=WALLET_GIFT_CARD_CODE, owner=account)
+            card.redeem(WALLET_GIFT_CARD_SPENT)
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Demo customer's saved gift card {card.display_code} has ${card.balance} (see Account)."
+            )
+        )
+
     def house_gift_card(self):
         """The unowned card that pays for seeded online orders, issued once."""
         card = GiftCard.objects.filter(code=normalize_gift_card_code(HOUSE_GIFT_CARD_CODE)).first()
@@ -532,6 +549,7 @@ class Command(BaseCommand):
                     account.save(update_fields=["user"])
             if role == User.Role.CUSTOMER:
                 self.seed_cart(user)
+                self.seed_wallet_gift_card(user.rewards_account)
         self.stdout.write(
             self.style.SUCCESS(f"Demo logins: {', '.join(u[0] for u in DEMO_USERS)} (password from .env).")
         )

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Account · Soda Dream{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body p-6 gap-3">
+      <h1 class="text-3xl font-bold">Account</h1>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm" data-testid="profile">
+        <dt class="opacity-70">Name</dt><dd>{{ user.get_full_name|default:"—" }}</dd>
+        <dt class="opacity-70">Email</dt><dd>{{ user.email|default:"—" }}</dd>
+        <dt class="opacity-70">Phone</dt>
+        <dd>
+          {{ phone|default:"—" }}
+          {% if user.is_phone_verified %}<span class="badge badge-success badge-sm ml-1">Verified</span>
+          {% else %}<span class="badge badge-warning badge-sm ml-1">Not verified</span>{% endif %}
+        </dd>
+      </dl>
+      <p class="text-xs opacity-60">Need to change your phone number? Call or visit the shop and we'll update it for you.</p>
+    </div>
+  </div>
+
+  {% if released_card %}
+    <div class="card bg-success/10 border border-success shadow-sm" role="status" data-testid="released-code">
+      <div class="card-body p-5 gap-3">
+        <h2 class="card-title text-lg">Gift card given away</h2>
+        <p class="text-sm">Share this code with your friend. They can add it on their Account page or at checkout.</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <code id="released-code" class="font-mono text-2xl tracking-widest bg-base-100 border border-base-300 rounded-box px-4 py-2 select-all">{{ released_card.code }}</code>
+          <button type="button" class="btn btn-sm btn-outline"
+                  onclick="navigator.clipboard.writeText(document.getElementById('released-code').textContent); this.textContent='Copied';">Copy</button>
+        </div>
+        <p class="text-sm"><span class="font-semibold">Balance: ${{ released_card.balance }}</span> · Copy it now: this code won't be shown again.</p>
+      </div>
+    </div>
+  {% endif %}
+
+  <section class="space-y-3" aria-labelledby="gift-cards-heading">
+    <h2 id="gift-cards-heading" class="text-xl font-bold">Gift cards</h2>
+
+    {% if has_rewards_account and not user.needs_phone_verification %}
+      <form method="post" action="{% url 'payments:add_gift_card' %}" class="join w-full max-w-md" data-testid="add-gift-card">
+        {% csrf_token %}
+        <input type="text" name="code" required maxlength="24" placeholder="Gift card code" aria-label="Gift card code"
+               class="input input-bordered join-item flex-1 font-mono uppercase" autocomplete="off">
+        <button type="submit" class="btn btn-primary join-item">Add card</button>
+      </form>
+    {% else %}
+      <div role="alert" class="alert"><span>Verify your phone number to add and use gift cards.</span></div>
+    {% endif %}
+
+    {% for card in gift_cards %}
+      <div class="card bg-base-100 shadow-sm" data-testid="gift-card">
+        <div class="card-body p-4 gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="font-semibold">Gift card ••••{{ card.last4 }}</div>
+              <div class="text-sm opacity-70">Added {{ card.created_at|date:"M j, Y" }}</div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-2xl font-bold text-primary">${{ card.balance }}</span>
+              <form method="post" action="{% url 'payments:give_away_gift_card' card.pk %}"
+                    onsubmit="return confirm('Give away gift card ••••{{ card.last4 }} (${{ card.balance }})? It will leave your account, and you will see its code once to share.');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline btn-sm">Give away</button>
+              </form>
+            </div>
+          </div>
+          <details class="collapse collapse-arrow bg-base-200">
+            <summary class="collapse-title text-sm font-medium min-h-0 py-2">History</summary>
+            <div class="collapse-content">
+              <table class="table table-sm">
+                <thead><tr><th>Date</th><th>What</th><th class="text-right">Amount</th><th class="text-right">Balance</th></tr></thead>
+                <tbody>
+                  {% for t in card.transactions.all %}
+                    <tr data-testid="gift-card-transaction">
+                      <td>{{ t.created_at|date:"M j, Y g:i A" }}</td>
+                      <td>{{ t.get_kind_display }}{% if t.payment.order_id %} · <a href="{% url 'orders:order_detail' t.payment.order_id %}" class="link">Order #{{ t.payment.order_id }}</a>{% endif %}</td>
+                      <td class="text-right {% if t.amount < 0 %}text-error{% elif t.amount > 0 %}text-success{% endif %}">{% if t.amount > 0 %}+{% endif %}{{ t.amount }}</td>
+                      <td class="text-right">${{ t.balance_after }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </div>
+    {% empty %}
+      <p class="opacity-70 text-center py-6" data-testid="no-gift-cards">No gift cards with a balance. Used-up cards are hidden automatically.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

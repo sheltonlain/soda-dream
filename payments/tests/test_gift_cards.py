@@ -93,3 +93,33 @@ def test_customers_see_only_their_own_cards_and_staff_see_all(employee):
     assert list(GiftCard.objects.visible_to(mine)) == [my_card]
     assert GiftCard.objects.visible_to(employee).count() == 3
     assert not GiftCard.objects.visible_to(UserFactory()).exists()  # no rewards account yet
+
+
+def test_release_clears_the_owner_and_logs_it_but_refuses_empty_or_someone_elses_cards():
+    mine, theirs = RewardsAccountFactory(), RewardsAccountFactory()
+    card = GiftCardFactory(balance=Decimal("12.50"), owner=mine)
+    empty = GiftCardFactory(balance=Decimal("5.00"), owner=mine)
+    empty.redeem(Decimal("5.00"))
+    other = GiftCardFactory(owner=theirs)
+
+    card.release(mine)
+    with pytest.raises(ValidationError):
+        empty.release(mine)
+    with pytest.raises(PermissionDenied):
+        other.release(mine)
+
+    card.refresh_from_db()
+    empty.refresh_from_db()
+    other.refresh_from_db()
+    assert card.owner is None
+    assert card.balance == Decimal("12.50")
+    assert list(
+        card.transactions.filter(kind=GiftCardTransaction.Kind.RELEASE).values_list(
+            "amount", "balance_before", "balance_after"
+        )
+    ) == [(Decimal("0.00"), Decimal("12.50"), Decimal("12.50"))]
+    assert empty.owner == mine
+    assert other.owner == theirs
+    assert not GiftCardTransaction.objects.filter(
+        gift_card__in=[empty, other], kind=GiftCardTransaction.Kind.RELEASE
+    ).exists()

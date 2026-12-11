@@ -386,10 +386,10 @@ The gift cards section of `/account/` (under `/account/gift-cards/…`): each ca
 
 ### Acceptance criteria
 
-- [ ] Only the customer's own active cards are listed (`visible_to`); others 404.
-- [ ] $0 cards are hidden and can't be released.
-- [ ] Releasing clears the owner, writes a release transaction, and shows the code once.
-- [ ] A released card can be claimed by another customer.
+- [x] Only the customer's own active cards are listed (`visible_to`); others 404.
+- [x] $0 cards are hidden and can't be released.
+- [x] Releasing clears the owner, writes a release transaction, and shows the code once.
+- [x] A released card can be claimed by another customer.
 
 ---
 

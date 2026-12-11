@@ -313,6 +313,8 @@ def complete_card_payment(order_id, processor_id):
     if existing:
         return existing.order  # already recorded: a reload of the return page
     result = gateway.get_payment(processor_id)
+    if result.status == gateway.ERROR:  # couldn't read it: don't blame the order
+        raise PlacementError(_not_paid_message(result))
     if result.order_id != order_id:
         raise PlacementError("That payment doesn't belong to this order.")
     if not result.succeeded:

@@ -128,3 +128,10 @@ def test_paying_again_for_an_order_placed_another_way_refunds_the_new_charge(car
 
     assert fake_gateway.refunds == [(second.processor_id, 450)]
     assert Payment.objects.filter(method=Payment.Method.STRIPE_CARD).count() == 1
+
+
+def test_a_payment_that_cant_be_read_says_so_instead_of_blaming_the_order(cart, fake_gateway):
+    with pytest.raises(PlacementError, match="couldn't confirm your card payment"):
+        complete_card_payment(cart.pk, "pi_unreadable")  # the processor can't be reached right now
+
+    assert Order.all_objects.get(pk=cart.pk).status == Order.Status.CART

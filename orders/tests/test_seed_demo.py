@@ -16,11 +16,12 @@ from orders.management.commands.seed_demo import (
     DEMO_GIFT_CARD_CODE,
     HOUSE_GIFT_CARD_CODE,
     STAFF_HISTORY,
+    WALLET_GIFT_CARD_CODE,
 )
 from orders.models import Order, StoreSettings
 from orders.slots import local_now
 from orders.tests.factories import OrderFactory
-from payments.models import GiftCard, Payment, normalize_gift_card_code
+from payments.models import GiftCard, GiftCardTransaction, Payment, normalize_gift_card_code
 
 
 @pytest.mark.django_db
@@ -123,7 +124,7 @@ def test_seed_demo_creates_an_unclaimed_gift_card_that_covers_the_demo_cart(sett
     assert (counter.owner, counter.balance) == (None, Decimal("5.00"))  # less than an order: shows a split payment
 
     call_command("seed_demo", reset=True)
-    assert GiftCard.objects.count() == 3  # the demo card, the POS counter card, and the house card
+    assert GiftCard.objects.count() == 4  # the demo card, the POS counter card, the house card, the wallet card
 
 
 @pytest.mark.django_db
@@ -263,3 +264,16 @@ def test_seed_demo_fills_the_staff_order_history_across_days_types_and_statuses(
     assert {o.order_type for o in cancelled} == {Order.Type.ONLINE, Order.Type.IN_STORE}
     assert all(sum(p.amount for p in o.payments.all()) == 0 for o in cancelled)
     assert len({o.for_time.date() for o in past}) >= 7  # several days to filter by
+
+
+@pytest.mark.django_db
+def test_seed_demo_gives_the_demo_customer_a_partly_used_gift_card_once(settings):
+    settings.DEMO_PASSWORD = "demo-pass-123"
+    call_command("seed_demo")
+    call_command("seed_demo")
+
+    card = GiftCard.objects.get(code=normalize_gift_card_code(WALLET_GIFT_CARD_CODE))
+    customer = User.objects.get(username="customer")
+    assert card.owner == customer.rewards_account
+    assert Decimal("0") < card.balance < card.transactions.get(kind=GiftCardTransaction.Kind.ISSUE).amount
+    assert card.transactions.filter(kind=GiftCardTransaction.Kind.REDEEM).count() == 1

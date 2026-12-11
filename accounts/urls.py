@@ -12,4 +12,5 @@ urlpatterns = [
     path("accounts/verify-phone/", views.verify_phone_view, name="verify_phone"),
     path("accounts/verify-phone/resend/", views.resend_code, name="resend_code"),
     path("rewards/", views.rewards, name="rewards"),
+    path("account/", views.account, name="account"),
 ]

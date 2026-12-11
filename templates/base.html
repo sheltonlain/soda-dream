@@ -30,8 +30,7 @@
         <a href="{% url 'accounts:rewards' %}" id="nav-rewards" class="btn btn-ghost btn-sm">
           Rewards{% if points_balance is not None %} <span class="badge badge-secondary badge-sm" data-testid="nav-points">{{ points_balance }} pts</span>{% endif %}
         </a>
-        {# Account is wired up in a later phase. #}
-        <span class="btn btn-ghost btn-sm btn-disabled">Account</span>
+        <a href="{% url 'accounts:account' %}" class="btn btn-ghost btn-sm">Account</a>
         {% include "orders/_nav_cart.html" %}
       {% endif %}
       {% if user.is_authenticated %}
