@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Order history · Soda Dream{% endblock %}
+{% block content %}
+<div class="flex flex-col lg:flex-row lg:items-center gap-3 mb-4">
+  <h1 class="text-3xl font-bold flex-1">Order history</h1>
+  {# Filters stay outside the results partial so typing never loses focus. #}
+  <form id="order-filters" method="get" action="{% url 'orders:staff_orders' %}" role="search"
+        class="flex flex-wrap items-center gap-2"
+        hx-get="{% url 'orders:staff_orders' %}" hx-target="#order-results" hx-push-url="true"
+        hx-sync="this:replace"
+        hx-trigger="input changed delay:300ms from:#id_find, search from:#id_find, change from:select, change from:#id_day, submit">
+    <label class="input input-sm w-56">
+      <svg class="h-4 w-4 opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input type="search" name="find" id="id_find" value="{{ filters.find }}" placeholder="Name, phone, or #"
+             aria-label="Search orders" autocomplete="off">
+    </label>
+    <select name="status" id="id_status" class="select select-sm w-36" aria-label="Status">
+      {% for value, label in form.fields.status.choices %}
+        <option value="{{ value }}" {% if value == filters.status %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="type" id="id_type" class="select select-sm w-32" aria-label="Order type">
+      {% for value, label in form.fields.type.choices %}
+        <option value="{{ value }}" {% if value == filters.order_type %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <input type="date" name="day" id="id_day" class="input input-sm w-40" aria-label="Day"
+           value="{{ filters.day|date:'Y-m-d' }}">
+    <select name="sort" id="id_sort" class="select select-sm w-44" aria-label="Sort">
+      {% for value, label in form.fields.sort.choices %}
+        <option value="{{ value }}" {% if value == filters.sort %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="button" id="clear-filters" class="btn btn-ghost btn-sm" onclick="clearOrderFilters()"
+            {% if not filtered %}disabled{% endif %}>Clear</button>
+    <noscript><button type="submit" class="btn btn-sm">Go</button></noscript>
+  </form>
+</div>
+
+{# Reloads with the current filters after a status change or cancel in the drawer. #}
+<div id="order-results"
+     hx-get="{% url 'orders:staff_orders' %}" hx-include="#order-filters, #order-results [name='page']"
+     hx-trigger="board-changed from:body, order-cancelled from:body">
+  {% include "orders/_staff_order_results.html" %}
+</div>
+
+<div id="drawer"></div>
+
+<script>
+  // Clear empties search, status, type, and day (the sort stays) and reloads the results in place.
+  const orderFilters = document.getElementById("order-filters");
+  const filterFields = ["id_find", "id_status", "id_type", "id_day"].map((id) => document.getElementById(id));
+  function syncClearButton() {
+    document.getElementById("clear-filters").disabled = filterFields.every((field) => !field.value);
+  }
+  function clearOrderFilters() {
+    filterFields.forEach((field) => { field.value = ""; });
+    syncClearButton();
+    htmx.trigger(orderFilters, "submit");
+  }
+  orderFilters.addEventListener("input", syncClearButton);
+  orderFilters.addEventListener("change", syncClearButton);
+
+  function closeDrawer() { document.getElementById("drawer").innerHTML = ""; }
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDrawer(); });
+</script>
+{% endblock %}

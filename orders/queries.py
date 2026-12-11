@@ -1,9 +1,11 @@
 """Query functions for staff order screens."""
 
 import re
+from datetime import datetime, time, timedelta
 
 from django.db.models import Max, Min, Q
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, Lower
+from django.utils import timezone
 
 from .models import Order
 
@@ -61,3 +63,43 @@ def customer_orders(user, status=""):
     if status in CUSTOMER_STATUS_FILTERS:
         orders = orders.filter(status=status)
     return orders
+
+
+# Statuses and types staff can filter the order history by. Anything else (including "cart") is ignored.
+STAFF_STATUS_FILTERS = CUSTOMER_STATUS_FILTERS
+STAFF_TYPE_FILTERS = (Order.Type.ONLINE, Order.Type.IN_STORE)
+
+# Whitelist: URL sort value -> (label, ORM ordering). Anything else falls back to STAFF_DEFAULT_SORT.
+STAFF_SORTS = {
+    "newest": ("Newest first", ["-created_at", "-pk"]),
+    "oldest": ("Oldest first", ["created_at", "pk"]),
+    "due": ("Pickup time", ["for_time", "pk"]),
+    "-total": ("Total: high to low", ["-total", "-pk"]),
+    "total": ("Total: low to high", ["total", "-pk"]),
+    "name": ("Customer name", [Lower("customer_name"), "-pk"]),
+}
+STAFF_DEFAULT_SORT = "newest"
+
+
+def _local_midnight(day):
+    return timezone.make_aware(datetime.combine(day, time.min))
+
+
+def staff_orders(find="", status="", order_type="", day=None, sort=""):
+    """Placed orders (never carts) for the staff order history, filtered, searched, and sorted.
+
+    `day` matches the day an order is for: its pickup time, or when it was rung up for walk-ins.
+    """
+    orders = Order.objects.select_related("rewards_account").annotate(for_time=Coalesce("pickup_time", "created_at"))
+    if status in STAFF_STATUS_FILTERS:
+        orders = orders.filter(status=status)
+    if order_type in STAFF_TYPE_FILTERS:
+        orders = orders.filter(order_type=order_type)
+    if day is not None:
+        orders = orders.filter(
+            for_time__gte=_local_midnight(day), for_time__lt=_local_midnight(day + timedelta(days=1))
+        )
+    if find and find.strip():
+        orders = orders.filter(find_filter(find))
+    _label, ordering = STAFF_SORTS.get(sort, STAFF_SORTS[STAFF_DEFAULT_SORT])
+    return orders.order_by(*ordering)

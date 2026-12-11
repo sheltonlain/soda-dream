@@ -1,0 +1,58 @@
+{# Staff order history results. Returned alone for HTMX filter, sort, and page changes. #}
+<input type="hidden" name="page" value="{{ page_obj.number }}">
+<p class="text-xs opacity-60 mb-2" data-testid="result-count">
+  {{ page_obj.paginator.count }} order{{ page_obj.paginator.count|pluralize }} · tap a row for details
+</p>
+{% if page_obj.object_list %}
+  <div class="card bg-base-100 shadow-sm overflow-x-auto">
+    <table class="table table-sm" data-testid="staff-order-table">
+      <thead>
+        <tr><th>Order</th><th>For</th><th>Customer</th><th>Type</th><th>Status</th><th class="text-right">Total</th></tr>
+      </thead>
+      <tbody>
+        {% for order in page_obj %}
+          {% url 'orders:staff_order_detail' order.pk as detail_url %}
+          <tr class="hover:bg-base-200 cursor-pointer" data-testid="staff-order-row"
+              hx-get="{{ detail_url }}?from=history" hx-target="#drawer" hx-trigger="click[!event.target.closest('a')]">
+            <td><a href="{{ detail_url }}" class="link link-hover font-semibold"
+                   hx-get="{{ detail_url }}?from=history" hx-target="#drawer">#{{ order.pk }}</a></td>
+            <td class="whitespace-nowrap">{{ order.for_time|date:"M j, g:i A" }}</td>
+            <td>
+              {{ order.customer_name|default:"Guest" }}
+              {% if order.rewards_account %}<div class="text-xs opacity-60">{{ order.rewards_account }}</div>{% endif %}
+            </td>
+            <td>{{ order.get_order_type_display }}</td>
+            <td><span class="badge badge-sm {% if order.status == 'cancelled' %}badge-error{% elif order.status == 'picked_up' %}badge-ghost{% else %}badge-primary{% endif %}">{{ order.get_status_display }}</span></td>
+            <td class="text-right">${{ order.total|default:"0.00" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="flex justify-center mt-4" aria-label="Pages">
+      <div class="join">
+        {% if page_obj.has_previous %}
+          {% querystring page=page_obj.previous_page_number as prev_qs %}
+          <a href="{{ prev_qs }}" class="join-item btn btn-sm" hx-get="{{ prev_qs }}" hx-target="#order-results" hx-push-url="true">«</a>
+        {% endif %}
+        <span class="join-item btn btn-sm btn-disabled">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          {% querystring page=page_obj.next_page_number as next_qs %}
+          <a href="{{ next_qs }}" class="join-item btn btn-sm" hx-get="{{ next_qs }}" hx-target="#order-results" hx-push-url="true">»</a>
+        {% endif %}
+      </div>
+    </nav>
+  {% endif %}
+{% else %}
+  <div class="text-center py-12 opacity-70" data-testid="no-orders">
+    {% if filtered %}
+      No orders match these filters.
+      <a href="{% url 'orders:staff_orders' %}" class="link"
+         onclick="if (window.clearOrderFilters) { event.preventDefault(); clearOrderFilters(); }">Clear filters</a>
+    {% else %}
+      No orders yet.
+    {% endif %}
+  </div>
+{% endif %}

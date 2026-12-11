@@ -28,6 +28,41 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 16: staff order history list
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md implement phase 26
+2. Yes I meant 16
+3. Yes, go on
+4. yes
+5. go on
+6. yes
+7. yes
+8. Since there is no RED, do not treat this as TDD. Add it as a regression test and move on
+9. Everything works, but can we get a clear filters button? If you select a date, it's hard to undo it.
+10. yes
+11. No CLAUDE.md change, yes update PROMPTS.md, then commit and push
+
+### Summary
+- **Outcome:** `/staff/orders/` (`orders:staff_orders`) is the staff order history: a `StaffOrderFilterForm`
+  (find, status, type, day, sort) feeds `orders.queries.staff_orders`, with a `STAFF_SORTS` whitelist (newest,
+  oldest, pickup time, total both ways, customer name; anything else falls back to newest), 20 per page, state in
+  the URL, and the results partial for HTMX. The day filter matches the day an order is *for* (pickup time, or
+  ring-up time for walk-ins) using local-midnight bounds. Rows open the board's detail drawer with
+  `?from=history`, so advance/cancel refresh the list instead of the board columns. A Clear button resets the
+  filters but keeps the sort. Staff navbar gained an Orders link. `seed_demo` adds a week of past orders from
+  regulars and walk-ins (two cancelled), with the regulars' setup factored into `seed_regulars()`. TDD covered
+  the filters and the sort whitelist. 353 tests pass.
+- **Deviations:** Asked for "phase 26", which doesn't exist; Claude asked and it was phase 16. The third TDD
+  behavior (carts excluded) passed on first run because the default manager already hides carts; Claude showed it
+  failing against `all_objects`, but the user ruled it isn't TDD without a real RED and kept it as a regression
+  test. After the browser check the user asked for a Clear filters button, since an entered date was hard to undo.
+- **Sideways:** The first view test passed the HTMX header as a query parameter instead of a header and failed;
+  fixed. A past walk-in order for "Alex" would have earned points on the walk-in account and broken its 60-point
+  seed test, so it was renamed to "Jamie". The first Clear-button test matched exact template whitespace and was
+  rewritten to check the button tag. Known gap: if a coworker advances an order first, the history drawer's
+  advance does nothing visible until it's reopened.
+
 ## 2026-12-10 — Implemented phase 15: staff cancel with automatic refunds
 
 ### Prompts

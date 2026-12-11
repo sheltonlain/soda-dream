@@ -114,6 +114,19 @@ CUSTOMER_HISTORY = [
     (21, 8, False, [("Chocolate Chip Cookie", "Regular", 3, {})]),
 ]
 
+# Past orders from the regulars and walk-ins, for the staff order history: (regular's username or a walk-in's
+# name, days ago, hour placed, cancel reason or "" for picked up, lines as in DEMO_CART).
+STAFF_HISTORY = [
+    ("maya", 1, 9, "", [("Strawberry Dream", "Large", 1, {})]),
+    ("Casey", 1, 13, "", [("Root Beer Float", "Medium", 1, {}), ("Sugar Cookie", "Regular", 1, {})]),
+    ("sam", 2, 16, "Customer called to cancel.", [("Cherry Limeade", "Large", 2, {})]),
+    ("Jamie", 2, 11, "", [("Tropical Refresher", "Medium", 1, {})]),
+    ("jordan", 3, 8, "", [("Dirty Dr. Fizz", "Medium", 1, {"Vanilla": 1})]),
+    ("Morgan", 4, 15, "Rang up the wrong drink.", [("Blue Lagoon", "Small", 1, {})]),
+    ("riley", 5, 12, "", [("Coconut Cove", "Large", 1, {}), ("Pretzel Bites", "Regular", 1, {})]),
+    ("maya", 6, 17, "", [("Orange Cream Float", "Medium", 1, {})]),
+]
+
 # A cancelled order in the demo customer's history, refunded by the cancel service: (days ago, hour, lines, reason).
 CANCELLED_HISTORY = (4, 13, [("Cherry Limeade", "Medium", 1, {})], "Out of cherry syrup, sorry!")
 
@@ -293,6 +306,7 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f"Walk-in rewards account {WALK_IN_PHONE} has {WALK_IN_POINTS} points."))
         self.seed_gift_card()
         self.seed_customer_history()
+        self.seed_staff_history()
         self.seed_board_orders()
 
     def seed_reward_items(self):
@@ -333,6 +347,15 @@ class Command(BaseCommand):
         regulars = [c[0] for c in BOARD_CUSTOMERS]
         if Order.objects.filter(placed_by__username__in=regulars, created_at__date=now.date()).exists():
             return  # already seeded today; real orders placed today don't count
+        self.seed_regulars()
+        next_slot = now.replace(second=0, microsecond=0) + timedelta(minutes=-now.minute % SLOT_MINUTES)
+        for who, status, minutes_ago, slots_ahead, lines in BOARD_ORDERS:
+            pickup = None if slots_ahead is None else next_slot + timedelta(minutes=SLOT_MINUTES * slots_ahead)
+            self.seed_board_order(who, status, now - timedelta(minutes=minutes_ago), pickup, lines, employee)
+        self.stdout.write(self.style.SUCCESS(f"Seeded {len(BOARD_ORDERS)} of today's orders on the staff board."))
+
+    def seed_regulars(self):
+        """The online regulars (no demo login) and their rewards accounts, once."""
         for username, first, last, phone in BOARD_CUSTOMERS:
             user, created = User.objects.get_or_create(
                 username=username, defaults={"first_name": first, "last_name": last, "phone": phone}
@@ -342,11 +365,24 @@ class Command(BaseCommand):
                 user.phone_verified_at = timezone.now()
                 user.save()
             RewardsAccount.objects.get_or_create(phone=phone, defaults={"user": user})
-        next_slot = now.replace(second=0, microsecond=0) + timedelta(minutes=-now.minute % SLOT_MINUTES)
-        for who, status, minutes_ago, slots_ahead, lines in BOARD_ORDERS:
-            pickup = None if slots_ahead is None else next_slot + timedelta(minutes=SLOT_MINUTES * slots_ahead)
-            self.seed_board_order(who, status, now - timedelta(minutes=minutes_ago), pickup, lines, employee)
-        self.stdout.write(self.style.SUCCESS(f"Seeded {len(BOARD_ORDERS)} of today's orders on the staff board."))
+
+    def seed_staff_history(self):
+        """A week of past orders from the regulars and walk-ins, once. Needs the demo employee (DEMO_PASSWORD)."""
+        employee = User.objects.filter(username="employee").first()
+        if employee is None:
+            return
+        today = local_now().date()
+        regulars = [c[0] for c in BOARD_CUSTOMERS]
+        if Order.objects.filter(placed_by__username__in=regulars, created_at__date__lt=today).exists():
+            return
+        self.seed_regulars()
+        now = local_now()
+        for who, days_ago, hour, reason, lines in sorted(STAFF_HISTORY, key=lambda e: (-e[1], e[2])):  # oldest first
+            placed_at = (now - timedelta(days=days_ago)).replace(hour=hour, minute=25, second=0, microsecond=0)
+            pickup = placed_at + timedelta(minutes=20) if who in regulars else None
+            status = Order.Status.CANCELLED if reason else Order.Status.PICKED_UP
+            self.seed_board_order(who, status, placed_at, pickup, lines, employee, cancel_reason=reason)
+        self.stdout.write(self.style.SUCCESS(f"Seeded {len(STAFF_HISTORY)} past orders for the staff order history."))
 
     def seed_customer_history(self):
         """The demo customer's past orders, once. Needs the demo logins (DEMO_PASSWORD)."""

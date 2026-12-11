@@ -15,7 +15,9 @@
 
 {% if order.next_status %}
   <form method="post" action="{% url 'orders:staff_order_advance' order.pk %}" class="mb-4"
-        {% if in_drawer %}hx-post="{% url 'orders:staff_order_advance' order.pk %}" hx-target="#board-columns"
+        {% if in_drawer and on_history %}hx-post="{% url 'orders:staff_order_advance' order.pk %}" hx-swap="none"
+        hx-disabled-elt="find button"
+        {% elif in_drawer %}hx-post="{% url 'orders:staff_order_advance' order.pk %}" hx-target="#board-columns"
         hx-include="#id_find" hx-disabled-elt="find button"{% endif %}>
     {% csrf_token %}
     <button type="submit" class="btn btn-primary w-full">{{ order.advance_label }}</button>
@@ -99,6 +101,7 @@
           {% if in_drawer %}hx-post="{% url 'orders:staff_order_cancel' order.pk %}" hx-target="#drawer"
           hx-disabled-elt="find button"{% endif %}>
       {% csrf_token %}
+      {% if on_history %}<input type="hidden" name="from" value="history">{% endif %}
       <label class="text-sm" for="cancel-reason-{{ order.pk }}">Reason (the customer sees this)</label>
       {# After an error the drawer is swapped in again: autofocus puts staff back on the reason, not the top. #}
       <textarea id="cancel-reason-{{ order.pk }}" name="reason" class="textarea textarea-bordered w-full scroll-mb-32"

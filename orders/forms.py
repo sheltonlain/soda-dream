@@ -3,7 +3,13 @@ from django.db.models import Prefetch
 
 from menu.models import MAX_ADD_IN_UNITS, AddIn
 from orders.models import MAX_LINE_QUANTITY, Order
-from orders.queries import CUSTOMER_STATUS_FILTERS
+from orders.queries import (
+    CUSTOMER_STATUS_FILTERS,
+    STAFF_DEFAULT_SORT,
+    STAFF_SORTS,
+    STAFF_STATUS_FILTERS,
+    STAFF_TYPE_FILTERS,
+)
 
 
 class SizeChoiceField(forms.ModelChoiceField):
@@ -100,3 +106,31 @@ class CustomerOrderFilterForm(forms.Form):
         """The chosen status, or "" for all (an unknown status is ignored)."""
         self.is_valid()
         return self.cleaned_data.get("status") or ""
+
+
+class StaffOrderFilterForm(forms.Form):
+    """Search, filters, and sort for the staff order history. Bound to request.GET so state lives in the URL."""
+
+    find = forms.CharField(required=False, max_length=100)
+    status = forms.ChoiceField(
+        choices=[("", "Any status")] + [(s.value, s.label) for s in map(Order.Status, STAFF_STATUS_FILTERS)],
+        required=False,
+    )
+    type = forms.ChoiceField(
+        choices=[("", "Any type")] + [(t.value, t.label) for t in map(Order.Type, STAFF_TYPE_FILTERS)],
+        required=False,
+    )
+    day = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    sort = forms.ChoiceField(choices=[(key, label) for key, (label, _) in STAFF_SORTS.items()], required=False)
+
+    def filters(self):
+        """Arguments for staff_orders(); an invalid value is dropped rather than failing the page."""
+        self.is_valid()
+        data = {name: self.cleaned_data.get(name) for name in self.fields if name not in self.errors}
+        return {
+            "find": (data.get("find") or "").strip(),
+            "status": data.get("status") or "",
+            "order_type": data.get("type") or "",
+            "day": data.get("day"),
+            "sort": data.get("sort") or STAFF_DEFAULT_SORT,
+        }

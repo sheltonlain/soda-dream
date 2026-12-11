@@ -14,6 +14,7 @@ from orders.management.commands.seed_demo import (
     CUSTOMER_HISTORY,
     DEMO_GIFT_CARD_CODE,
     HOUSE_GIFT_CARD_CODE,
+    STAFF_HISTORY,
 )
 from orders.models import Order, StoreSettings
 from orders.slots import local_now
@@ -238,3 +239,22 @@ def test_seed_demo_s_online_board_orders_can_be_cancelled_with_real_refunds(sett
     cancel_order(online.pk, by=employee, reason="Demo cancel")  # no processor call: paid by the house card
     house.refresh_from_db()
     assert house.balance == before + online.total
+
+
+@pytest.mark.django_db
+def test_seed_demo_fills_the_staff_order_history_across_days_types_and_statuses(settings):
+    from orders.queries import staff_orders
+
+    settings.DEMO_PASSWORD = "demo-pass-123"
+    call_command("seed_demo")
+    total = staff_orders().count()
+    call_command("seed_demo")  # rerun must not add a second history
+
+    assert staff_orders().count() == total
+    past = [o for o in staff_orders() if o.created_at.date() < local_now().date()]
+    assert len(past) == len(CUSTOMER_HISTORY) + 1 + len(STAFF_HISTORY)
+    assert {o.customer_name for o in past} > {"Maya Lopez", "Sam Lee", "Casey", "Morgan"}
+    cancelled = [o for o in past if o.status == Order.Status.CANCELLED]
+    assert {o.order_type for o in cancelled} == {Order.Type.ONLINE, Order.Type.IN_STORE}
+    assert all(sum(p.amount for p in o.payments.all()) == 0 for o in cancelled)
+    assert len({o.for_time.date() for o in past}) >= 7  # several days to filter by

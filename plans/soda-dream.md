@@ -330,10 +330,10 @@ The staff "main list" at `/staff/orders/`: search (name, phone, order number), f
 
 ### Acceptance criteria
 
-- [ ] Staff order query function is tested for each filter, search field, and sort, and ignores non-whitelisted sorts.
-- [ ] Carts are excluded.
-- [ ] HTMX requests return the results partial; refresh/back restore state.
-- [ ] Customers get 403.
+- [x] Staff order query function is tested for each filter, search field, and sort, and ignores non-whitelisted sorts.
+- [x] Carts are excluded.
+- [x] HTMX requests return the results partial; refresh/back restore state.
+- [x] Customers get 403.
 
 ---
 

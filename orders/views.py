@@ -19,9 +19,9 @@ from menu.models import RewardItem
 from payments import gateway
 from payments.models import GiftCard
 
-from .forms import CartLineForm, CustomerOrderFilterForm
+from .forms import CartLineForm, CustomerOrderFilterForm, StaffOrderFilterForm
 from .models import Order, OrderItem, StoreSettings
-from .queries import board_orders, customer_orders
+from .queries import board_orders, customer_orders, staff_orders
 from .services import PlacementError, cancel_order, complete_card_payment, place_online_order
 from .slots import available_slots, is_open_now, local_now, next_opening
 
@@ -706,9 +706,34 @@ def staff_order_advance(request, pk):
     return trigger_client_event(response, BOARD_CHANGED)
 
 
-def _staff_detail_context(order, cancel_error=None, reason=""):
+# --- Staff order history -------------------------------------------------------------------------
+
+STAFF_ORDERS_PAGE_SIZE = 20
+
+
+@role_required(*STAFF_ROLES)
+@require_GET
+def staff_orders_list(request):
+    """Staff order history: search, filters, sort, and pages. HTMX requests get only the results partial."""
+    form = StaffOrderFilterForm(request.GET)
+    filters = form.filters()
+    page_obj = Paginator(staff_orders(**filters), STAFF_ORDERS_PAGE_SIZE).get_page(request.GET.get("page"))
+    context = {
+        "form": form,
+        "filters": filters,
+        "page_obj": page_obj,
+        "filtered": any(filters[name] for name in ("find", "status", "order_type", "day")),
+    }
+    partial = request.htmx and not request.htmx.history_restore_request
+    response = render(request, "orders/_staff_order_results.html" if partial else "orders/staff_orders.html", context)
+    patch_vary_headers(response, ["HX-Request"])
+    return response
+
+
+def _staff_detail_context(order, cancel_error=None, reason="", on_history=False):
     return {
         "order": order,
+        "on_history": on_history,
         "lines": order.items.select_related("item_size__item", "item_size__size", "reward_item").prefetch_related(
             "add_ins__add_in"
         ),
@@ -723,7 +748,9 @@ def _staff_detail_context(order, cancel_error=None, reason=""):
 
 def _render_staff_detail(request, order, **kwargs):
     template = "orders/_drawer.html" if request.htmx else "orders/staff_order_detail.html"
-    return render(request, template, _staff_detail_context(order, **kwargs))
+    # The drawer opened from the history page swaps differently (there are no board columns to update).
+    on_history = request.GET.get("from") == "history" or request.POST.get("from") == "history"
+    return render(request, template, _staff_detail_context(order, on_history=on_history, **kwargs))
 
 
 @role_required(*STAFF_ROLES)
