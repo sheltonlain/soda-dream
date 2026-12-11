@@ -79,13 +79,13 @@ BOARD_ORDERS = [
     ("maya", Order.Status.PLACED, 10, 96, [("Orange Cream Float", "Medium", 1, {})]),
     ("jordan", Order.Status.PREPARING, 12, 0, [("Dirty Dr. Fizz", "Large", 2, {"Vanilla": 2})]),
     ("sam", Order.Status.PREPARING, 25, -1, [("Sugar Cookie", "Regular", 3, {})]),
-    ("Casey", Order.Status.PREPARING, 14, None, [("Root Beer Float", "Medium", 1, {})]),
+    ("Casey", Order.Status.PREPARING, 14, None, [("Root Beer Float", "Medium", 1, {}, "light ice")]),
     (
         "Alex",
         Order.Status.PREPARING,
         7,
         None,
-        [("Cherry Limeade", "Small", 1, {}), ("Pretzel Bites", "Regular", 1, {})],
+        [("Cherry Limeade", "Small", 1, {}, "no straw"), ("Pretzel Bites", "Regular", 1, {})],
     ),
     (
         "riley",
@@ -436,9 +436,11 @@ class Command(BaseCommand):
         )
         # Written directly, not with add_item: these were ordered earlier in the shift, so an item staff have
         # since marked sold out still belongs on them.
-        for item_name, size_name, quantity, add_in_names in lines:
+        for item_name, size_name, quantity, add_in_names, *note in lines:  # an optional fifth value is a line note
             line = order.items.create(
-                item_size=MenuItemSize.objects.get(item__name=item_name, size__name=size_name), quantity=quantity
+                item_size=MenuItemSize.objects.get(item__name=item_name, size__name=size_name),
+                quantity=quantity,
+                note=note[0] if note else "",
             )
             line.replace_add_ins({AddIn.objects.get(name=n): qty for n, qty in add_in_names.items()})
         order.snapshot_prices()

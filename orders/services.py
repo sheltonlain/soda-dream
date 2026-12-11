@@ -9,9 +9,9 @@ from django.db import transaction
 
 from accounts.models import PointsTransaction, RewardsAccount
 from payments import gateway
-from payments.models import Payment
+from payments.models import Payment, ensure_payments_cover
 
-from .models import CENT, Order
+from .models import CENT, Order, sold_out_message
 from .slots import available_slots
 
 logger = logging.getLogger(__name__)
@@ -134,6 +134,68 @@ def _recheck(order, user):
             raise PlacementError(f"Sorry, {unavailable[0].add_in.name} is sold out. Nothing was charged.")
     if order.pickup_time not in {slot.start for slot in available_slots()}:
         raise PlacementError("Your pickup time is no longer available. Pick another. Nothing was charged.")
+
+
+@dataclass(frozen=True)
+class InStoreSale:
+    order: Order
+    change_due: Decimal
+
+
+IN_STORE_METHODS = (Payment.Method.CASH, Payment.Method.STORE_CARD)
+
+
+def create_in_store_order(order_id, by, method, cash_received=None):
+    """Send an employee's POS ticket to the board, paid by cash or the store terminal. Returns an InStoreSale.
+
+    Payment is recorded, not charged. The ticket is re-checked (not empty, nothing sold out), its prices and
+    totals are snapshotted, and it goes straight to Preparing. Raises ValidationError with nothing changed.
+    """
+    if not by.is_employee_or_admin:
+        raise PermissionDenied
+    with transaction.atomic():
+        order = Order.all_objects.select_for_update().get(pk=order_id)
+        if order.placed_by_id != by.pk or order.order_type != Order.Type.IN_STORE:
+            raise PermissionDenied
+        if order.status != Order.Status.CART:
+            raise ValidationError(f"Order #{order.pk} was already sent.")
+        if method not in IN_STORE_METHODS:
+            raise ValidationError("Choose cash or card.")
+        if not order.items.exists():
+            raise ValidationError("Add an item to the ticket first.")
+        unavailable = order.unavailable_names()
+        if unavailable:
+            raise ValidationError(sold_out_message(unavailable))
+
+        totals = order.calculate_totals()
+        change_due = Decimal("0.00")
+        if method == Payment.Method.CASH:
+            change_due = cash_change_due(totals.total, cash_received)
+        payments = [(method, totals.total)]  # cash stores only the order's share, never the change
+        ensure_payments_cover(totals.total, [amount for _method, amount in payments])
+
+        order.snapshot_prices()
+        order.subtotal, order.discount_total, order.tax, order.total = (
+            totals.subtotal,
+            totals.discount,
+            totals.tax,
+            totals.total,
+        )
+        order.save(update_fields=["subtotal", "discount_total", "tax", "total"])
+        for payment_method, amount in payments:
+            Payment.objects.create(order=order, method=payment_method, amount=amount)
+        order.change_status(Order.Status.PREPARING, by=by)
+        return InStoreSale(order, change_due)
+
+
+def cash_change_due(amount_due, cash_received):
+    """Change to hand back for `cash_received` against `amount_due`. Raises ValidationError if it's not enough."""
+    if cash_received is None:
+        raise ValidationError("Enter the cash received.")
+    cash_received = Decimal(cash_received).quantize(CENT)
+    if cash_received < amount_due:
+        raise ValidationError(f"${cash_received} doesn't cover ${amount_due}. Take ${amount_due - cash_received} more.")
+    return cash_received - amount_due
 
 
 def cancel_order(order_id, by, reason):

@@ -8,6 +8,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 
 MAX_LINE_QUANTITY = 20
+MAX_NOTE_LENGTH = 60
 SLOT_MINUTES = 15
 CENT = Decimal("0.01")
 
@@ -15,6 +16,14 @@ CENT = Decimal("0.01")
 def validate_line_quantity(quantity):
     if not 1 <= quantity <= MAX_LINE_QUANTITY:
         raise ValidationError(f"Quantity must be between 1 and {MAX_LINE_QUANTITY}.")
+
+
+def clean_note(note):
+    """A line note as stored: trimmed, at most MAX_NOTE_LENGTH characters (longer raises ValidationError)."""
+    note = (note or "").strip()
+    if len(note) > MAX_NOTE_LENGTH:
+        raise ValidationError(f"Keep the note to {MAX_NOTE_LENGTH} characters.")
+    return note
 
 
 def sold_out_message(names):
@@ -122,6 +131,16 @@ class Order(models.Model):
         # get_or_create retries the lookup if a concurrent request created the cart first.
         cart, _created = cls.all_objects.get_or_create(placed_by=user, status=cls.Status.CART)
         return cart
+
+    @classmethod
+    def pos_draft_for(cls, employee):
+        """The employee's POS ticket (an in-store cart), created if they don't have one yet. Staff only."""
+        if not employee.is_employee_or_admin:
+            raise PermissionDenied
+        draft, _created = cls.all_objects.get_or_create(
+            placed_by=employee, status=cls.Status.CART, defaults={"order_type": cls.Type.IN_STORE}
+        )
+        return draft
 
     @classmethod
     def existing_cart(cls, user):
@@ -307,19 +326,30 @@ class Order(models.Model):
             raise ValidationError("This order has already been placed and can't be changed.")
 
     @transaction.atomic
-    def add_item(self, item_size, quantity=1, add_ins=None):
+    def add_item(self, item_size, quantity=1, add_ins=None, note=""):
         """Add a line to this cart. Re-checks on the server that the item and its add-ins can be ordered.
 
-        `add_ins` maps AddIn to quantity (for example {vanilla: 2} for two pumps).
+        `add_ins` maps AddIn to quantity (for example {vanilla: 2} for two pumps). `note` is for the maker
+        ("light ice"), at most 60 characters.
         """
         add_ins = add_ins or {}
         self.ensure_cart()
         validate_line_quantity(quantity)
+        note = clean_note(note)
         item_size.ensure_orderable()
         item_size.item.validate_add_ins(add_ins)
-        line = self.items.create(item_size=item_size, quantity=quantity)
+        line = self.items.create(item_size=item_size, quantity=quantity, note=note)
         line.replace_add_ins(add_ins)
         return line
+
+    def set_customer_name(self, name):
+        """Save who this POS ticket is for (shown on the board)."""
+        self.ensure_cart()
+        name = (name or "").strip()
+        if len(name) > self._meta.get_field("customer_name").max_length:
+            raise ValidationError("Keep the name shorter.")
+        self.customer_name = name
+        self.save(update_fields=["customer_name", "updated_at"])
 
     def set_pickup_time(self, pickup_time, slots):
         """Save the chosen pickup slot on this cart. `slots` is the current available_slots() list."""
@@ -434,6 +464,7 @@ class OrderItem(models.Model):
         "menu.RewardItem", on_delete=models.PROTECT, null=True, blank=True, related_name="order_items"
     )
     points_spent = models.PositiveIntegerField(default=0, help_text="Points this line's reward costs.")
+    note = models.CharField(max_length=MAX_NOTE_LENGTH, blank=True, help_text="For the maker: light ice, nut allergy.")
 
     class Meta:
         ordering = ["pk"]
@@ -508,7 +539,7 @@ class OrderItem(models.Model):
             add_ins = self.add_in_quantities()
             self.quantity -= 1
             self.save(update_fields=["quantity"])
-            line = self.order.items.create(item_size=self.item_size, quantity=1)
+            line = self.order.items.create(item_size=self.item_size, quantity=1, note=self.note)
             line.replace_add_ins(add_ins)
         line.reward_item = reward
         line.points_spent = reward.points_cost
@@ -537,8 +568,9 @@ class OrderItem(models.Model):
         self.save(update_fields=["quantity"])
 
     @transaction.atomic
-    def change(self, item_size, quantity, add_ins=None):
-        """Edit a cart line: another size of the same item, a new quantity, and a new set of add-ins.
+    def change(self, item_size, quantity, add_ins=None, note=None):
+        """Edit a cart line: another size of the same item, a new quantity, a new set of add-ins, and (unless
+        `note` is None) a new note.
 
         A reward on the line is checked again: it's removed if the line no longer qualifies (returns the removed
         reward, else None), and its free add-ins are worked out again.
@@ -549,11 +581,13 @@ class OrderItem(models.Model):
             raise ValidationError("Pick a size of the same item.")
         validate_line_quantity(quantity)
         self.ensure_reward_quantity(quantity)
+        if note is not None:
+            self.note = clean_note(note)
         item_size.ensure_orderable()
         item_size.item.validate_add_ins(add_ins)
         self.item_size = item_size
         self.quantity = quantity
-        self.save(update_fields=["item_size", "quantity"])
+        self.save(update_fields=["item_size", "quantity", "note"])
         self.replace_add_ins(add_ins)
         removed = None
         if self.reward_item_id and not self.reward_item.is_eligible_for(item_size):

@@ -151,6 +151,18 @@ class MenuItem(SoldOutMixin, models.Model):
     def is_orderable(self):
         return self.is_available and not self.is_sold_out
 
+    @property
+    def needs_picker(self):
+        """True for drinks: more than one size or any add-ins to choose. Food (one size, nothing to add) goes
+        straight onto a POS ticket. Uses the POS query's annotations when present."""
+        sizes = getattr(self, "active_size_count", None)
+        if sizes is None:
+            sizes = self.item_sizes.filter(size__is_active=True).count()
+        groups = getattr(self, "add_in_group_count", None)
+        if groups is None:
+            groups = self.add_in_categories().count()
+        return sizes > 1 or groups > 0
+
     def add_in_categories(self):
         """The active add-in categories this item allows, in display order."""
         return self.allowed_add_in_categories.filter(is_active=True)

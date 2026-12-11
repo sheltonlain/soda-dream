@@ -28,6 +28,51 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Implemented phase 17: POS ticket with cash or terminal payment
+
+### Prompts
+1. /implement @prd/soda-dream.md @plans/soda-dream.md Implement phase 17
+2. yes, approved
+3. yes, approved
+4. yes, move on to cycle 2
+5. yes, approved
+6. yes, move on to cycle 3
+7. yes, approved
+8. yes, go ahead with the rest of the phase
+9. When I picked a drink, the ticket did not update. I had to refresh the page to get the drink to appear on the
+   ticket. When I update the size, the same thing happpens. I don't see a clear ticket button. When we get the
+   confirmation, can there also be a view board button next to new in store order? Also, let's make the quantity
+   adders look more like the rest site with a number in the middle and a plus or minus beside it.
+10. yes, manual checks passed
+11. Are the claude lines necessary? But yes to the rest
+
+### Summary
+- **Outcome:** `/staff/pos/` (`orders:pos`, views in `orders/pos_views.py`) is the walk-in point of sale. Item
+  buttons sit on the left: Popular tab first, search across categories, and sold-out items disabled. They come
+  from `menu.queries.pos_tabs` / `pos_items`. The live ticket sits on the right. The ticket is an in-store cart
+  from `Order.pos_draft_for` (staff only; the one-cart-per-user constraint makes it one per employee). Food
+  (`MenuItem.needs_picker` false: one size, no add-in groups) goes straight on; drinks open a size/add-in/note
+  picker; tapping a line edits it. `OrderItem.note` is new (migration 0008, 60 characters, checked in `add_item` /
+  `change`) and shows on the board card, drawer, and receipt. The name for the order is saved on the draft as
+  it's typed. Send runs `orders.services.create_in_store_order`: staff and own-ticket only, re-checks empty and
+  sold-out lines, snapshots prices and totals, records cash or store-terminal payment, and goes straight to
+  Preparing. Cash goes through `cash_change_due` (short cash rejected; only the order total is stored). Totals
+  go through the shared `payments.models.ensure_payments_cover`. A big completion screen shows the name and the
+  change due, with New in-store order and View board buttons. Clear asks to confirm. `seed_demo` gives two walk-in
+  board orders line notes. TDD covered the payment rule, sending to Preparing with snapshots, and cash change.
+  380 tests pass.
+- **Deviations:** After the browser check the user asked for a more visible Clear button, a View board button on
+  the completion screen, and quantity steppers matching the cart (− number +). Claude proposed two CLAUDE.md
+  lines; the user asked whether they were necessary. Claude said neither was required (the second, about HTMX
+  event timing, only optional), so CLAUDE.md was left unchanged.
+- **Sideways:** In cycle 2 the first RED was a `DoesNotExist` (the staff manager hides carts), not an assertion
+  failure; the test was changed to load the order with `all_objects` and assert the staff lists separately. Two
+  view tests needed fixes: no draft existed before an invalid picker post, and an escaped apostrophe in the error
+  text. In the browser, adding or editing a drink didn't update the ticket until a refresh: the "close picker"
+  event fired on receipt, removing the form that sent the request, so htmx skipped the swap. Fixed by firing it
+  after settle (`trigger_client_event(..., after="settle")`), with a test pinning the header. Clear was a faint
+  button under the lines and was moved beside the ticket number.
+
 ## 2026-12-10 — Implemented phase 16: staff order history list
 
 ### Prompts

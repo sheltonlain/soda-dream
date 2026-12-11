@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Order #{{ order.pk }} sent · Soda Dream{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow-md max-w-xl mx-auto text-center" data-testid="pos-done">
+  <div class="card-body items-center gap-4 py-10">
+    <div class="text-sm uppercase tracking-wide opacity-60">Order #{{ order.pk }} sent to the board as Preparing</div>
+    <div class="text-4xl font-bold">{{ order.customer_name|default:"Walk-in" }}</div>
+    {% if change is not None %}
+      <div>
+        <div class="text-sm uppercase opacity-60">Change due</div>
+        <div class="text-7xl font-black text-success" data-testid="change-due">${{ change }}</div>
+      </div>
+    {% endif %}
+    <div class="opacity-70">
+      Total ${{ order.total }} ·
+      {% for payment in payments %}{{ payment.description }} ${{ payment.amount }}{% if not forloop.last %} + {% endif %}{% endfor %}
+    </div>
+    <div class="flex flex-wrap gap-2 justify-center">
+      <a href="{% url 'orders:pos' %}" class="btn btn-primary btn-lg" autofocus>New in-store order</a>
+      <a href="{% url 'orders:staff_board' %}" class="btn btn-outline btn-lg">View board</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

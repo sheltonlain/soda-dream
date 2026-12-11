@@ -2,7 +2,7 @@ from django import forms
 from django.db.models import Prefetch
 
 from menu.models import MAX_ADD_IN_UNITS, AddIn
-from orders.models import MAX_LINE_QUANTITY, Order
+from orders.models import MAX_LINE_QUANTITY, MAX_NOTE_LENGTH, Order
 from orders.queries import (
     CUSTOMER_STATUS_FILTERS,
     STAFF_DEFAULT_SORT,
@@ -92,6 +92,12 @@ class CartLineForm(forms.Form):
 
     def add_in_errors(self):
         return [e for name, errs in self.errors.items() if name.startswith(("cat_", "addin_")) for e in errs]
+
+
+class PosLineForm(CartLineForm):
+    """The POS picker: CartLineForm plus a note for the maker. Order.add_item / OrderItem.change re-check the note."""
+
+    note = forms.CharField(required=False, max_length=MAX_NOTE_LENGTH)
 
 
 class CustomerOrderFilterForm(forms.Form):

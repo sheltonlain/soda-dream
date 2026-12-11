@@ -31,6 +31,7 @@
               + {% for a in line.add_ins.all %}{% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}
             </div>
           {% endif %}
+          {% if line.note %}<div class="text-xs ml-3 italic bg-warning/30 inline-block px-1 rounded">Note: {{ line.note }}</div>{% endif %}
         </li>
       {% endfor %}
     </ul>

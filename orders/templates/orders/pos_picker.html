@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }} · POS · Soda Dream{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow-sm max-w-xl mx-auto"><div class="card-body">{% include "orders/_pos_picker_form.html" %}</div></div>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}New in-store order · Soda Dream{% endblock %}
+{% block content %}
+<div class="grid lg:grid-cols-5 gap-4">
+  {# Left: item buttons. Search and tabs swap only #pos-items, so the ticket and payment are never touched. #}
+  <section class="lg:col-span-3">
+    <form method="get" action="{% url 'orders:pos' %}" role="search" class="mb-2"
+          hx-get="{% url 'orders:pos' %}" hx-target="#pos-items" hx-push-url="true"
+          hx-trigger="input changed delay:250ms from:#pos-q, search from:#pos-q, submit">
+      <label class="input input-sm w-full">
+        <svg class="h-4 w-4 opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input type="search" name="q" id="pos-q" value="{{ q }}" placeholder="Find an item… (e.g. dirty, cookie)"
+               aria-label="Find an item" autocomplete="off">
+      </label>
+    </form>
+    <div id="pos-items">{% include "orders/_pos_items.html" %}</div>
+    <p class="text-xs opacity-50 mt-2">Drinks open size &amp; add-ins. Food goes straight onto the ticket. Tap a ticket line to edit it or add a note.</p>
+  </section>
+
+  {# Right: the live ticket. #}
+  <aside class="lg:col-span-2 bg-base-100 rounded-box shadow-md p-4 space-y-3 lg:sticky lg:top-4 self-start">
+    <label class="flex flex-col gap-1">
+      <span class="text-xs font-bold uppercase opacity-60">Name for the order</span>
+      <input type="text" name="customer_name" id="pos-name" value="{{ draft.customer_name }}" maxlength="80"
+             class="input input-sm w-full" placeholder="Shown on the board" autocomplete="off"
+             hx-post="{% url 'orders:pos_name' %}" hx-trigger="input changed delay:500ms, change" hx-swap="none">
+    </label>
+
+    <div id="pos-ticket" class="space-y-3">{% include "orders/_pos_ticket.html" %}</div>
+
+    {# Payment lives outside #pos-ticket so typed cash survives ticket updates. The server re-checks it all. #}
+    <form id="pos-pay" method="post" action="{% url 'orders:pos_send' %}" class="space-y-2 border-t pt-2"
+          hx-post="{% url 'orders:pos_send' %}" hx-target="#pos-send-error" hx-include="#pos-name"
+          hx-disabled-elt="#pos-send">
+      {% csrf_token %}
+      <div class="text-xs font-bold uppercase opacity-60">Payment</div>
+      <div class="join w-full" role="radiogroup" aria-label="Payment method">
+        <label class="join-item btn btn-sm flex-1 has-[:checked]:btn-primary">
+          <input type="radio" name="method" value="cash" class="hidden" checked> Cash
+        </label>
+        <label class="join-item btn btn-sm flex-1 has-[:checked]:btn-primary">
+          <input type="radio" name="method" value="store_card" class="hidden"> Store terminal
+        </label>
+      </div>
+      <div id="pos-cash" class="space-y-1">
+        <div class="flex gap-1 flex-wrap items-center">
+          <input type="text" name="cash_received" id="pos-cash-received" inputmode="decimal" autocomplete="off"
+                 class="input input-sm w-28" placeholder="Received" aria-label="Cash received">
+          <button type="button" class="btn btn-xs" data-cash="exact">Exact</button>
+          <button type="button" class="btn btn-xs" data-cash="5">$5</button>
+          <button type="button" class="btn btn-xs" data-cash="10">$10</button>
+          <button type="button" class="btn btn-xs" data-cash="20">$20</button>
+        </div>
+        <div id="pos-change" class="text-sm" aria-live="polite"></div>
+      </div>
+      <div id="pos-terminal" class="text-xs opacity-60 hidden">Run the total on the store card reader, then send.</div>
+      <div id="pos-send-error"></div>
+      <button type="submit" id="pos-send" class="btn btn-primary w-full" disabled>Send to board as Preparing</button>
+    </form>
+  </aside>
+</div>
+
+<div id="pos-modal"></div>
+
+<script>
+  // Send stays disabled until the ticket has items and the payment covers it. A convenience only:
+  // create_in_store_order re-checks the total and the cash on the server.
+  function posTicket() { return document.querySelector("#pos-ticket [data-ticket]").dataset; }
+  function posMoney(value) { return "$" + value.toFixed(2); }
+  function posRefresh() {
+    const ticket = posTicket(), total = parseFloat(ticket.total), count = parseInt(ticket.count, 10);
+    const cash = document.querySelector("input[name=method]:checked").value === "cash";
+    document.getElementById("pos-cash").classList.toggle("hidden", !cash);
+    document.getElementById("pos-terminal").classList.toggle("hidden", cash);
+    const raw = document.getElementById("pos-cash-received").value.replace("$", "").trim();
+    const received = raw === "" ? NaN : Number(raw);
+    const change = document.getElementById("pos-change");
+    change.className = "text-sm";
+    change.textContent = "";
+    let covered = !cash;
+    if (cash && !isNaN(received)) {
+      covered = received >= total;
+      change.textContent = covered ? "Change due: " + posMoney(received - total) : "Short by " + posMoney(total - received);
+      change.classList.add(covered ? "text-success" : "text-error", "font-bold");
+    }
+    const send = document.getElementById("pos-send");
+    send.disabled = !(count > 0 && covered);
+    send.textContent = "Send to board as Preparing · " + posMoney(total);
+  }
+  document.getElementById("pos-pay").addEventListener("input", posRefresh);
+  document.getElementById("pos-pay").addEventListener("change", posRefresh);
+  document.addEventListener("click", (event) => {
+    const quick = event.target.closest("[data-cash]");
+    if (!quick) return;
+    const total = parseFloat(posTicket().total);
+    document.getElementById("pos-cash-received").value = quick.dataset.cash === "exact" ? total.toFixed(2) : quick.dataset.cash;
+    posRefresh();
+  });
+  document.body.addEventListener("htmx:afterSwap", (event) => {
+    if (event.detail.target.id === "pos-ticket") posRefresh();
+  });
+
+  // The picker (size, add-ins, note) opens in #pos-modal and closes once its line is saved.
+  function closePicker() { document.getElementById("pos-modal").innerHTML = ""; }
+  document.body.addEventListener("pos-picker-closed", closePicker);
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closePicker(); });
+
+  // A tab clears the search, so the tab's own items show.
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-pos-tab]")) document.getElementById("pos-q").value = "";
+  });
+  posRefresh();
+</script>
+{% endblock %}

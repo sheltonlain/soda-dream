@@ -15,6 +15,7 @@
                 {% endfor %}
               </ul>
             {% endif %}
+            {% if line.note %}<div class="text-xs italic opacity-70">Note: {{ line.note }}</div>{% endif %}
             {% if line.reward_item %}
               <div class="text-xs text-success" data-testid="receipt-reward">{{ line.reward_item.name }} · {{ line.points_spent }} pts · −${{ line.discount }}</div>
             {% endif %}

@@ -1,0 +1,36 @@
+{# Size, add-ins, quantity, and note for one POS line: adds a new line, or edits `line`. #}
+{% if line %}{% url 'orders:pos_line_edit' line.pk as action %}{% else %}{% url 'orders:pos_item' item.pk as action %}{% endif %}
+<form method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#pos-modal" class="flex flex-col gap-3">
+  {% csrf_token %}
+  <h2 class="font-bold text-lg">{% if line %}Edit {% endif %}{{ item.name }}</h2>
+  {% if form.non_field_errors %}
+    <div role="alert" class="alert alert-error text-sm">{{ form.non_field_errors|join:" " }}</div>
+  {% endif %}
+  <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Size">
+    {% for radio in form.size %}
+      <label class="btn btn-sm has-[:checked]:btn-primary">{{ radio.tag }} <span>{{ radio.choice_label }}</span></label>
+    {% endfor %}
+  </div>
+  {% for error in form.size.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+  {% include "orders/_add_in_fields.html" %}
+  <div class="flex items-center gap-2 text-sm">
+    Quantity
+    <span class="join" data-stepper>
+      <button type="button" class="join-item btn btn-sm" data-step="down" aria-label="One fewer">−</button>
+      <input type="number" name="quantity" value="{{ form.quantity.value }}" min="1" max="20" required aria-label="Quantity"
+             class="join-item input input-sm w-12 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+      <button type="button" class="join-item btn btn-sm" data-step="up" aria-label="One more">+</button>
+    </span>
+  </div>
+  {% for error in form.quantity.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="text-xs font-bold uppercase opacity-60">Note (optional)</span>
+    <input type="text" name="note" value="{{ form.note.value|default:'' }}" maxlength="60"
+           class="input input-sm w-full" placeholder="e.g. light ice, nut allergy" autocomplete="off">
+  </label>
+  {% for error in form.note.errors %}<p class="text-error text-sm">{{ error }}</p>{% endfor %}
+  <div class="flex gap-2 justify-end">
+    <a href="{% url 'orders:pos' %}" class="btn btn-ghost btn-sm" onclick="if (window.closePicker) { closePicker(); return false; }">Cancel</a>
+    <button type="submit" class="btn btn-primary btn-sm">{% if line %}Save{% else %}Add to ticket{% endif %}</button>
+  </div>
+</form>

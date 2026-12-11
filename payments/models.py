@@ -14,6 +14,18 @@ def normalize_gift_card_code(value):
     return re.sub(r"[^A-Z0-9]", "", (value or "").upper())
 
 
+def ensure_payments_cover(total, amounts):
+    """Raise ValidationError unless the payment `amounts` add up to exactly the order `total`.
+
+    Overpaying fails too: cash change is never stored, only the order's share of the cash.
+    """
+    paid = sum(amounts, Decimal("0.00"))
+    if paid < total:
+        raise ValidationError(f"Payments cover ${paid} of ${total}. Record ${total - paid} more.")
+    if paid > total:
+        raise ValidationError(f"Payments add up to ${paid}, more than the ${total} total.")
+
+
 def format_gift_card_code(code):
     """'DEMO2026GIFT0050' as 'DEMO-2026-GIFT-0050'."""
     return "-".join(code[i : i + 4] for i in range(0, len(code), 4))

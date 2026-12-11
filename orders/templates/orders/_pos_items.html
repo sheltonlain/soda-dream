@@ -1,0 +1,36 @@
+{# POS item buttons and tabs. Swapped into #pos-items by tab clicks and the search box. #}
+<div class="flex flex-wrap gap-1 mb-3" role="tablist">
+  {% for key, name in tabs %}
+    <a href="?tab={{ key }}" role="tab" data-pos-tab
+       hx-get="{% url 'orders:pos' %}?tab={{ key }}" hx-target="#pos-items" hx-push-url="true"
+       class="btn btn-sm {% if not q and tab == key %}btn-primary{% else %}btn-ghost bg-base-100{% endif %}"
+       {% if not q and tab == key %}aria-selected="true"{% endif %}>{% if key == "popular" %}★ {% endif %}{{ name }}</a>
+  {% endfor %}
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-2" data-testid="pos-items">
+  {% for item in items %}
+    {% if item.is_sold_out %}
+      <button type="button" class="btn h-24 flex-col gap-0 normal-case btn-disabled opacity-40" disabled data-testid="pos-item">
+        <span class="text-base font-bold leading-tight">{{ item.name }}</span>
+        <span class="text-xs font-normal">SOLD OUT</span>
+      </button>
+    {% elif item.needs_picker %}
+      <a href="{% url 'orders:pos_item' item.pk %}" hx-get="{% url 'orders:pos_item' item.pk %}" hx-target="#pos-modal"
+         class="btn h-24 flex-col gap-0 normal-case bg-base-100 hover:bg-primary/10 border-base-300" data-testid="pos-item">
+        <span class="text-base font-bold leading-tight">{{ item.name }}</span>
+        <span class="text-xs opacity-60 font-normal">from ${{ item.starting_price }}{% if q or tab == "popular" %} · {{ item.category.name }}{% endif %}</span>
+      </a>
+    {% else %}
+      <form method="post" action="{% url 'orders:pos_quick_add' item.pk %}"
+            hx-post="{% url 'orders:pos_quick_add' item.pk %}" hx-target="#pos-ticket">
+        {% csrf_token %}
+        <button type="submit" class="btn h-24 w-full flex-col gap-0 normal-case bg-base-100 hover:bg-primary/10 border-base-300" data-testid="pos-item">
+          <span class="text-base font-bold leading-tight">{{ item.name }}</span>
+          <span class="text-xs opacity-60 font-normal">${{ item.starting_price }}{% if q or tab == "popular" %} · {{ item.category.name }}{% endif %}</span>
+        </button>
+      </form>
+    {% endif %}
+  {% empty %}
+    <div class="col-span-full text-center opacity-50 py-8">{% if q %}No items match “{{ q }}”{% else %}No items here yet{% endif %}</div>
+  {% endfor %}
+</div>

@@ -347,13 +347,13 @@ The POS at `/staff/pos/`: item buttons on the left (Popular tab first, item sear
 
 ### Acceptance criteria
 
-- [ ] Each employee has at most one draft; drafts never appear on the board or history.
-- [ ] Shared payment rule (payments add up to the order total) is tested and enforced server-side, not just by the disabled button.
-- [ ] In-store orders start in Preparing with a recorded status change.
-- [ ] Cash change due is correct; only the order total is stored as the cash Payment.
-- [ ] Line notes over 60 characters are rejected.
-- [ ] Sold-out items and add-ins can't be added.
-- [ ] Customers get 403.
+- [x] Each employee has at most one draft; drafts never appear on the board or history.
+- [x] Shared payment rule (payments add up to the order total) is tested and enforced server-side, not just by the disabled button.
+- [x] In-store orders start in Preparing with a recorded status change.
+- [x] Cash change due is correct; only the order total is stored as the cash Payment.
+- [x] Line notes over 60 characters are rejected.
+- [x] Sold-out items and add-ins can't be added.
+- [x] Customers get 403.
 
 ---
 

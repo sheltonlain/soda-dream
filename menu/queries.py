@@ -38,3 +38,34 @@ def category_tabs(q=""):
     counts = dict(menu_items(q=q).order_by().values_list("category").annotate(n=Count("id", distinct=True)))
     categories = MenuCategory.objects.filter(is_active=True)
     return [(None, sum(counts.values()))] + [(c, counts.get(c.pk, 0)) for c in categories]
+
+
+POS_POPULAR = "popular"
+
+
+def pos_tabs():
+    """POS item tabs: [("popular", "Popular"), (category pk as text, name), ...]. Popular comes first."""
+    categories = MenuCategory.objects.filter(is_active=True).values_list("pk", "name")
+    return [(POS_POPULAR, "Popular")] + [(str(pk), name) for pk, name in categories]
+
+
+def pos_items(tab=POS_POPULAR, q=""):
+    """Item buttons for the POS: a search across every category, else the tab's items (Popular by default).
+
+    Same rules as the customer menu (sold-out items stay, shown disabled), in menu order. Annotated so
+    MenuItem.needs_picker needs no extra queries.
+    """
+    items = menu_items(q=q).annotate(
+        active_size_count=Count("item_sizes", filter=Q(item_sizes__size__is_active=True), distinct=True),
+        add_in_group_count=Count(
+            "allowed_add_in_categories", filter=Q(allowed_add_in_categories__is_active=True), distinct=True
+        ),
+    )
+    items = items.order_by("category__display_order", "category__name", "display_order", "name")
+    if q:
+        return items
+    if tab == POS_POPULAR:
+        return items.filter(is_popular=True)
+    if tab.isdigit():
+        return items.filter(category_id=int(tab))
+    return items.none()

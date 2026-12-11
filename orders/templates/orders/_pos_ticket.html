@@ -1,0 +1,66 @@
+{# The ticket's lines and totals. data-ticket carries the total for the payment script. #}
+{% with count=draft.item_count %}
+<div data-ticket data-total="{{ totals.total }}" data-count="{{ count }}" class="space-y-2">
+  <div class="flex justify-between items-center">
+    <h1 class="font-bold text-lg">Ticket #{{ draft.pk }}</h1>
+    {% if lines %}
+      <form method="post" action="{% url 'orders:pos_clear' %}"
+            onsubmit="return confirm('Clear ticket #{{ draft.pk }}? {{ count }} item{{ count|pluralize }} will be removed.')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline btn-error btn-xs" data-testid="pos-clear">Clear ticket</button>
+      </form>
+    {% endif %}
+  </div>
+  {% if ticket_error %}<div role="alert" class="alert alert-error alert-sm text-sm">{{ ticket_error }}</div>{% endif %}
+  {% if lines %}
+    <ul class="divide-y divide-base-200" data-testid="pos-ticket-lines">
+      {% for line in lines %}
+        <li class="py-2 flex gap-2 text-sm">
+          <div class="flex-1 min-w-0">
+            <a href="{% url 'orders:pos_line_edit' line.pk %}" hx-get="{% url 'orders:pos_line_edit' line.pk %}" hx-target="#pos-modal"
+               class="block text-left w-full hover:bg-base-200 rounded p-1 -m-1">
+              <div class="font-medium">
+                {% if line.quantity > 1 %}{{ line.quantity }}× {% endif %}{{ line.item_size.item.name }}
+                <span class="opacity-60">{{ line.item_size.size.name }}</span>
+                <span class="text-xs opacity-40">✎ edit</span>
+              </div>
+              {% if line.add_ins.all %}
+                <div class="text-xs opacity-70 ml-2">
+                  {% for a in line.add_ins.all %}+ {% if a.quantity > 1 %}{{ a.quantity }}× {% endif %}{{ a.display_name }}{% if a.total %} (${{ a.total }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% endfor %}
+                </div>
+              {% endif %}
+              {% if line.note %}<div class="text-xs ml-2 italic bg-warning/30 inline-block px-1 rounded" data-testid="line-note">Note: {{ line.note }}</div>{% endif %}
+            </a>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-semibold">${{ line.line_total }}</div>
+            <div class="flex gap-1 justify-end items-center mt-1">
+              <div class="join" aria-label="Quantity">
+                <button type="button" class="join-item btn btn-xs" aria-label="One fewer {{ line.item_size.item.name }}"
+                        hx-post="{% url 'orders:pos_line_quantity' line.pk %}" hx-vals='{"step": "down"}'
+                        hx-target="#pos-ticket" {% if line.quantity <= 1 %}disabled{% endif %}>−</button>
+                <span class="join-item btn btn-xs btn-ghost pointer-events-none w-8" data-testid="line-quantity">{{ line.quantity }}</span>
+                <button type="button" class="join-item btn btn-xs" aria-label="One more {{ line.item_size.item.name }}"
+                        hx-post="{% url 'orders:pos_line_quantity' line.pk %}" hx-vals='{"step": "up"}'
+                        hx-target="#pos-ticket">+</button>
+              </div>
+              <form method="post" action="{% url 'orders:pos_line_remove' line.pk %}"
+                    hx-post="{% url 'orders:pos_line_remove' line.pk %}" hx-target="#pos-ticket">
+                {% csrf_token %}
+                <button class="btn btn-xs btn-ghost text-error" aria-label="Remove {{ line.item_size.item.name }}">✕</button>
+              </form>
+            </div>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="text-center opacity-50 py-6 text-sm">No items yet. Tap an item on the left.</div>
+  {% endif %}
+  <div class="text-sm border-t pt-2 space-y-0.5">
+    <div class="flex justify-between"><span>Subtotal</span><span>${{ totals.subtotal }}</span></div>
+    <div class="flex justify-between"><span>Tax</span><span>${{ totals.tax }}</span></div>
+    <div class="flex justify-between font-bold text-lg"><span>Total</span><span data-testid="pos-total">${{ totals.total }}</span></div>
+  </div>
+</div>
+{% endwith %}

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import pos_views, views
 
 app_name = "orders"
 
@@ -28,4 +28,14 @@ urlpatterns = [
     path("staff/orders/<int:pk>/", views.staff_order_detail, name="staff_order_detail"),
     path("staff/orders/<int:pk>/advance/", views.staff_order_advance, name="staff_order_advance"),
     path("staff/orders/<int:pk>/cancel/", views.staff_order_cancel, name="staff_order_cancel"),
+    path("staff/pos/", pos_views.pos, name="pos"),
+    path("staff/pos/items/<int:pk>/", pos_views.pos_item, name="pos_item"),
+    path("staff/pos/items/<int:pk>/quick-add/", pos_views.pos_quick_add, name="pos_quick_add"),
+    path("staff/pos/lines/<int:pk>/", pos_views.pos_line_edit, name="pos_line_edit"),
+    path("staff/pos/lines/<int:pk>/quantity/", pos_views.pos_line_quantity, name="pos_line_quantity"),
+    path("staff/pos/lines/<int:pk>/remove/", pos_views.pos_line_remove, name="pos_line_remove"),
+    path("staff/pos/name/", pos_views.pos_name, name="pos_name"),
+    path("staff/pos/clear/", pos_views.pos_clear, name="pos_clear"),
+    path("staff/pos/send/", pos_views.pos_send, name="pos_send"),
+    path("staff/pos/done/<int:pk>/", pos_views.pos_done, name="pos_done"),
 ]
